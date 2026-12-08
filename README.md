@@ -2,7 +2,7 @@
 
 MATLAB simulation playground for station keeping of a Remotely Operated Vehicle (ROV, based on the BlueROV2) in wave-dominated environments. The vehicle is simulated in 3DOF (surge, heave, pitch) under wave disturbances derived from Linear Wave Theory (LWT), with vehicle state estimation included via an Extended Kalman Filter (EKF). Three controllers are provided:
 
-| Launchpad | Controller | Related publications |
+| Launchpad | Controller |
 |---|---|
 | `launchpads/pid_simulation.m` | Cascaded PID (baseline, no disturbance preview) |
 | `launchpads/dswp_ff_simulation.m` | Cascaded PID + feedforward disturbance compensation | 
