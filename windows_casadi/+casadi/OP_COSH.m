@@ -1,7 +1,7 @@
 function v = OP_COSH()
   persistent vInitialized;
   if isempty(vInitialized)
-    vInitialized = casadiMEX(0, 49);
+    vInitialized = casadiMEX(0, 55);
   end
   v = vInitialized;
 end

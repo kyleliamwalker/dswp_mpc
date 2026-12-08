@@ -4,7 +4,10 @@ function varargout = has_dple(varargin)
     %  bool = HAS_DPLE(char name)
     %
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.hpp#L31
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.cpp#L31-L33 
     %
-    %
-  [varargout{1:nargout}] = casadiMEX(846, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(962, varargin{:});
 end

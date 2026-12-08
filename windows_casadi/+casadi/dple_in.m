@@ -5,7 +5,12 @@ function varargout = dple_in(varargin)
     %  char = DPLE_IN(int ind)
     %
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1ne
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.hpp#L114
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.cpp#L114-L121 
     %
     %.......
     %
@@ -17,7 +22,12 @@ function varargout = dple_in(varargin)
     %
     %Get input scheme of DPLE solvers.
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1nc
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.hpp#L102
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.cpp#L102-L106 
     %
     %.............
     %
@@ -32,10 +42,15 @@ function varargout = dple_in(varargin)
     %
     %Get DPLE input scheme name by index.
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1ne
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.hpp#L114
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.cpp#L114-L121 
     %
     %.............
     %
     %
-  [varargout{1:nargout}] = casadiMEX(842, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(958, varargin{:});
 end

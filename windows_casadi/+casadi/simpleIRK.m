@@ -1,28 +1,30 @@
 function varargout = simpleIRK(varargin)
-    %SIMPLEIRK Construct an implicit Runge-Kutta integrator using a collocation scheme The
+    %SIMPLEIRK Construct an implicit Runge-Kutta integrator using a collocation scheme.
     %
     %  Function = SIMPLEIRK(Function f, int N, int order, char scheme, char solver, struct solver_options)
     %
-    %constructed function has three inputs, corresponding to initial state (x0),
-    %parameter (p) and integration time (h) and one output, corresponding to
-    %final state (xf).
+    %
+    %The constructed function has three inputs, corresponding to initial state
+    %(x0), parameter (p) and integration time (h) and one output, corresponding
+    %to final state (xf).
+    %
+    %
     %
     %Parameters:
-    %-----------
+    %    f: ODE function with two inputs (x and p) and one output (xdot)
+    %    N: Number of integrator steps
+    %    order: Order of interpolating polynomials
+    %    scheme: Collocation scheme, as excepted by collocationPoints function.
+    %    solver: Solver plugin
+    %    solver_options: Options to be passed to the solver plugin
     %
-    %f:  ODE function with two inputs (x and p) and one output (xdot)
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1ss
     %
-    %N:  Number of integrator steps
-    %
-    %order:  Order of interpolating polynomials
-    %
-    %scheme:   Collocation scheme, as excepted by collocationPoints function.
-    %
-    %solver:  Solver plugin
-    %
-    %solver_options:  Options to be passed to the solver plugin
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.hpp#L289
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.cpp#L289-L354
     %
     %
-    %
-  [varargout{1:nargout}] = casadiMEX(944, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(1095, varargin{:});
 end

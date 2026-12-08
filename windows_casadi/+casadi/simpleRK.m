@@ -1,21 +1,27 @@
 function varargout = simpleRK(varargin)
-    %SIMPLERK Construct an explicit Runge-Kutta integrator The constructed function has
+    %SIMPLERK Construct an explicit Runge-Kutta integrator.
     %
     %  Function = SIMPLERK(Function f, int N, int order)
     %
-    %three inputs, corresponding to initial state (x0), parameter (p) and
-    %integration time (h) and one output, corresponding to final state (xf).
+    %
+    %The constructed function has three inputs, corresponding to initial state
+    %(x0), parameter (p) and integration time (h) and one output, corresponding
+    %to final state (xf).
+    %
+    %
     %
     %Parameters:
-    %-----------
+    %    f: ODE function with two inputs (x and p) and one output (xdot)
+    %    N: Number of integrator steps
+    %    order: Order of interpolating polynomials
     %
-    %f:  ODE function with two inputs (x and p) and one output (xdot)
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1sr
     %
-    %N:  Number of integrator steps
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.hpp#L128
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.cpp#L128-L187
     %
-    %order:  Order of interpolating polynomials
     %
-    %
-    %
-  [varargout{1:nargout}] = casadiMEX(943, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(1094, varargin{:});
 end

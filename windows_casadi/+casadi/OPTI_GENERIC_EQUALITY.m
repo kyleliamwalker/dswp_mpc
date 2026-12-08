@@ -1,7 +1,7 @@
 function v = OPTI_GENERIC_EQUALITY()
   persistent vInitialized;
   if isempty(vInitialized)
-    vInitialized = casadiMEX(0, 154);
+    vInitialized = casadiMEX(0, 144);
   end
   v = vInitialized;
 end

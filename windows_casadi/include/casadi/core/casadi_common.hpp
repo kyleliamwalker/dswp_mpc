@@ -2,8 +2,8 @@
  *    This file is part of CasADi.
  *
  *    CasADi -- A symbolic framework for dynamic optimization.
- *    Copyright (C) 2010-2014 Joel Andersson, Joris Gillis, Moritz Diehl,
- *                            K.U. Leuven. All rights reserved.
+ *    Copyright (C) 2010-2023 Joel Andersson, Joris Gillis, Moritz Diehl,
+ *                            KU Leuven. All rights reserved.
  *    Copyright (C) 2011-2014 Greg Horn
  *
  *    CasADi is free software; you can redistribute it and/or
@@ -31,6 +31,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <new>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -44,6 +45,16 @@
 #define SWIG_IF_ELSE(is_swig, not_swig) is_swig
 #define SWIG_OUTPUT(arg) OUTPUT
 #define SWIG_INOUT(arg) INOUT
+// Numbered variants: SWIG matches the &INOUT typemaps by parameter NAME, so a
+// function with several in-out arguments needs distinct ones (casadi.i %applies
+// INOUT1..INOUT6).  Reusing plain SWIG_INOUT twice emits duplicate parameter
+// names into the generated .pyi, which is then not valid Python.
+#define SWIG_INOUT1(arg) INOUT1
+#define SWIG_INOUT2(arg) INOUT2
+#define SWIG_INOUT3(arg) INOUT3
+#define SWIG_INOUT4(arg) INOUT4
+#define SWIG_INOUT5(arg) INOUT5
+#define SWIG_INOUT6(arg) INOUT6
 #define SWIG_CONSTREF(arg) const arg
 #ifdef SWIGMATLAB
 #define SWIG_IND1 true
@@ -54,6 +65,12 @@
 #define SWIG_IF_ELSE(is_swig, not_swig) not_swig
 #define SWIG_OUTPUT(arg) arg
 #define SWIG_INOUT(arg) arg
+#define SWIG_INOUT1(arg) arg
+#define SWIG_INOUT2(arg) arg
+#define SWIG_INOUT3(arg) arg
+#define SWIG_INOUT4(arg) arg
+#define SWIG_INOUT5(arg) arg
+#define SWIG_INOUT6(arg) arg
 #define SWIG_CONSTREF(arg) const arg &
 #define SWIG_IND1 false
 #endif // SWIG
@@ -94,8 +111,12 @@ namespace casadi {
 // warning C4244: Potential loss of data converting double to int
 #pragma warning(disable:4244)
 
-// warinng C4251: Need a dll interface?
+// warning C4251: Need a dll interface?
 #pragma warning(disable:4251)
+
+// warning C4275: non dll-interface class 'std::exception' used as base for dll-interface
+// class 'casadi::CasadiException'
+#pragma warning(disable:4275)
 
 // warning C4715: Not all control paths return a value
 #pragma warning(disable:4715)
@@ -106,7 +127,8 @@ namespace casadi {
 // warning C4910: __declspec(dllexport) and extern incompatible on an explicit instantiation
 #pragma warning(disable:4910)
 
-// ?
+// warning C4996: 'sprintf': This function or variable may be unsafe. Consider using sprintf_s
+// instead
 #pragma warning(disable:4996)
 
 #endif // _MSC_VER
@@ -116,13 +138,8 @@ namespace casadi {
 #undef minor
 
   // Type with a size corresponding to that of double (or smaller) that can be used to hold a set
-  // of booleans. If the compiler supports C99 or has defined __SIZEOF_LONG_LONG__,
-  // we shall use the long long datatype, which is 64 bits, otherwise long
-  #if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L || defined(__SIZEOF_LONG_LONG__))
+  // of booleans
   typedef unsigned long long bvec_t;
-  #else
-  typedef unsigned long bvec_t;
-  #endif
 
   // Number of directions we can deal with at a time
   // the size of bvec_t in bits (CHAR_BIT is the number of bits per byte, usually 8)
@@ -132,12 +149,16 @@ namespace casadi {
   //assert(sizeof(bvec_t) <= sizeof(double)); // doesn't work - very strange
 
   ///@{
-  /** \brief  Function pointer types for the C API */
+  /** \brief  Function pointer types for the C API
+
+      \identifier{7j} */
+  typedef int (*config_t)(int, const char**);
   typedef void (*signal_t)(void);
   typedef casadi_int (*getint_t)(void);
   typedef double (*default_t)(casadi_int i);
   typedef const char* (*name_t)(casadi_int i);
   typedef const casadi_int* (*sparsity_t)(casadi_int i);
+  typedef int (*diff_t)(casadi_int i);
   typedef int (*casadi_checkout_t)(void);
   typedef void (*casadi_release_t)(int);
   typedef int (*work_t)(casadi_int* sz_arg, casadi_int* sz_res,
@@ -179,6 +200,9 @@ namespace casadi {
   template<typename T2>
   std::string str(const std::map<std::string, T2> &p, bool more=false);
 
+  /// String representation of an array
+  template<typename T, size_t N>
+  std::string str(const std::array<T, N> &p, bool more=false);
 
   //! \brief Create a list of strings from __VA_ARGS__, no argument
   inline std::vector<std::string> strvec() {
@@ -224,12 +248,12 @@ namespace casadi {
     return {str(t1), str(t2), str(t3), str(t4), str(t5), str(t6)};
   }
 
-  //! \brief Create a string from a formated string
+  //! \brief Create a string from a formatted string
   inline std::string fmtstr(const std::string& fmt, const std::vector<std::string>& args) {
     std::string s = fmt;
     for (auto&& e : args) {
       std::string::size_type n = s.find("%s");
-      if (n==std::string::npos) return "** Ill-formated string ** " + fmt;
+      if (n==std::string::npos) return "** Ill-formatted string ** " + fmt;
       s.replace(n, 2, e);
     }
     return s;
@@ -254,7 +278,7 @@ namespace casadi {
     ss << "[";
     for (casadi_int i=0; i<v.size(); ++i) {
       if (i!=0) ss << ", ";
-      ss << v[i];
+      ss << str(v[i]);
     }
     ss << "]";
     return ss.str();
@@ -267,7 +291,7 @@ namespace casadi {
     casadi_int cnt = 0;
     for (const auto& e : v) {
       if (cnt++!=0) ss << ", ";
-      ss << e;
+      ss << str(e);
     }
     ss << "}";
     return ss.str();
@@ -276,7 +300,7 @@ namespace casadi {
   template<typename T1, typename T2>
   std::string str(const std::pair<T1, T2>& p, bool more) {
     std::stringstream ss;
-    ss << "[" << p.first << "," << p.second << "]";
+    ss << "[" << str(p.first) << "," << str(p.second) << "]";
     return ss.str();
   }
 
@@ -286,7 +310,7 @@ namespace casadi {
     ss << "{";
     casadi_int count = 0;
     for (auto& e : p) {
-      ss << e.first << ": " << e.second;
+      ss << str(e.first) << ": " << str(e.second);
       if (++count < p.size()) ss << ", ";
     }
     ss << "}";
@@ -299,14 +323,71 @@ namespace casadi {
     ss << "{";
     casadi_int count = 0;
     for (auto& e : p) {
-      ss << "\"" << e.first << "\": " << e.second;
+      ss << "\"" << e.first << "\": " << str(e.second);
       if (++count < p.size()) ss << ", ";
     }
     ss << "}";
     return ss.str();
   }
-#endif // SWIG
 
+  template<typename T, size_t N>
+  std::string str(const std::array<T, N> &v, bool more) {
+    std::stringstream ss;
+    ss << "[";
+    for (casadi_int i=0; i<N; ++i) {
+      if (i!=0) ss << ", ";
+      ss << str(v[i]);
+    }
+    ss << "]";
+    return ss.str();
+  }
+
+
+  /**
+   * \brief Thread-local storage wrapper that avoids destructor calls
+   *
+   * Works around MinGW-w64 bug where thread_local destructors may run
+   * after static object destructors, causing crashes at DLL unload.
+   * The wrapped object is placement-new'd into aligned storage and
+   * never destructed. Memory is reclaimed when thread exits.
+   */
+  template<typename T>
+  class ThreadLocalStorage {
+    alignas(T) char storage_[sizeof(T)];
+    bool init_ = false;
+  public:
+    T& get() {
+      if (!init_) {
+        new (storage_) T();
+        init_ = true;
+      }
+      return *reinterpret_cast<T*>(storage_);
+    }
+    // Trivial destructor - intentionally no cleanup
+  };
+
+  template<typename _Mutex>
+  class conditional_lock_guard {
+  public:
+    typedef _Mutex mutex_type;
+
+    conditional_lock_guard(mutex_type& m, bool condition) : mtx_(m), condition_(condition) {
+      if (condition_) mtx_.lock();
+    }
+
+    ~conditional_lock_guard() {
+      if (condition_) mtx_.unlock();
+    }
+
+    conditional_lock_guard(const conditional_lock_guard&) = delete;
+    conditional_lock_guard& operator=(const conditional_lock_guard&) = delete;
+
+  private:
+    mutex_type&  mtx_;
+    bool condition_;
+  };
+
+#endif // SWIG
 } // namespace casadi
 
 #include "casadi_logger.hpp"

@@ -1,33 +1,17 @@
-classdef  WeakRef < casadi.SharedObject
-    %WEAKREF Weak reference type A weak reference to a SharedObject.
+classdef  WeakRef < casadi.GenWeakRef
+    %WEAKREF Weak reference type.
     %
     %
     %
-    %Joel Andersson
+    %A weak reference to a GenericShared
     %
-    %C++ includes: shared_object.hpp 
+    %Authors: Joel Andersson
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_ax
+    %
+    %
     %
   methods
-    function varargout = shared(self,varargin)
-    %SHARED Get a shared (owning) reference.
-    %
-    %  SharedObject = SHARED(self)
-    %
-    %
-    %
-    %
-      [varargout{1:nargout}] = casadiMEX(31, self, varargin{:});
-    end
-    function varargout = alive(self,varargin)
-    %ALIVE Check if alive.
-    %
-    %  bool = ALIVE(self)
-    %
-    %
-    %
-    %
-      [varargout{1:nargout}] = casadiMEX(32, self, varargin{:});
-    end
     function self = WeakRef(varargin)
     %WEAKREF 
     %
@@ -35,50 +19,23 @@ classdef  WeakRef < casadi.SharedObject
     %  new_obj = WEAKREF(SharedObject shared)
     %
     %
-    %.......
-    %
-    %::
-    %
-    %  WEAKREF(SharedObject shared)
-    %
-    %
-    %
-    %Construct from a shared object (also implicit type conversion)
-    %
-    %
-    %
-    %.............
-    %
-    %
-    %.......
-    %
-    %::
-    %
-    %  WEAKREF(int dummy)
-    %
-    %
-    %
-    %Default constructor.
-    %
-    %
-    %
-    %.............
-    %
-    %
-      self@casadi.SharedObject(SwigRef.Null);
+      self@casadi.GenWeakRef(SwigRef.Null);
+      if nargin == 0 && ~isempty(self.swigPtr)
+        return
+      end
       if nargin==1 && strcmp(class(varargin{1}),'SwigRef')
         if ~isnull(varargin{1})
           self.swigPtr = varargin{1}.swigPtr;
         end
       else
-        tmp = casadiMEX(33, varargin{:});
+        tmp = casadiMEX(36, varargin{:});
         self.swigPtr = tmp.swigPtr;
         tmp.SwigClear();
       end
     end
     function delete(self)
         if self.swigPtr
-          casadiMEX(34, self);
+          casadiMEX(37, self);
           self.SwigClear();
         end
     end

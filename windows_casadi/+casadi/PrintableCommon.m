@@ -1,13 +1,10 @@
-classdef  PrintableCommon < SwigRef
+classdef  PrintableCommon < handle
     %PRINTABLECOMMON 
     %
     %   = PRINTABLECOMMON()
     %
     %
   methods
-    function this = swig_this(self)
-      this = casadiMEX(3, self);
-    end
 
     function s = repr(self)
       s = [self.type_name() '(' self.str() ')'];
@@ -23,16 +20,10 @@ classdef  PrintableCommon < SwigRef
           self.swigPtr = varargin{1}.swigPtr;
         end
       else
-        tmp = casadiMEX(21, varargin{:});
+        tmp = casadiMEX(20, varargin{:});
         self.swigPtr = tmp.swigPtr;
         tmp.SwigClear();
       end
-    end
-    function delete(self)
-        if self.swigPtr
-          casadiMEX(22, self);
-          self.SwigClear();
-        end
     end
   end
   methods(Static)

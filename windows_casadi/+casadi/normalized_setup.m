@@ -5,5 +5,5 @@ function varargout = normalized_setup(varargin)
     %  NORMALIZED_SETUP(std::istream & stream)
     %
     %
-  [varargout{1:nargout}] = casadiMEX(38, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(41, varargin{:});
 end

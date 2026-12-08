@@ -4,7 +4,12 @@ function varargout = expm_n_in(varargin)
     %  int = EXPM_N_IN()
     %
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_rs
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/expm.hpp#L49
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/expm.cpp#L49-L51 
     %
-  [varargout{1:nargout}] = casadiMEX(850, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(966, varargin{:});
 end

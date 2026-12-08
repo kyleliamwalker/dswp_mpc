@@ -1,5 +1,5 @@
 classdef  SerializerBase < SwigRef
-    %SERIALIZERBASE C++ includes: serializer.hpp 
+    %SERIALIZERBASE 
     %
     %
     %
@@ -9,7 +9,7 @@ classdef  SerializerBase < SwigRef
     end
     function delete(self)
         if self.swigPtr
-          casadiMEX(1076, self);
+          casadiMEX(1268, self);
           self.SwigClear();
         end
     end
@@ -38,7 +38,7 @@ classdef  SerializerBase < SwigRef
     %  PACK(self, GenericType e)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(1077, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(1269, self, varargin{:});
     end
     function varargout = connect(self,varargin)
     %CONNECT 
@@ -46,7 +46,7 @@ classdef  SerializerBase < SwigRef
     %  CONNECT(self, DeserializerBase s)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(1079, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(1271, self, varargin{:});
     end
     function varargout = reset(self,varargin)
     %RESET 
@@ -54,13 +54,16 @@ classdef  SerializerBase < SwigRef
     %  RESET(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(1080, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(1272, self, varargin{:});
     end
     function self = SerializerBase(varargin)
-    %SERIALIZERBASE C++ includes: serializer.hpp 
+    %SERIALIZERBASE 
     %
     %
     %
+      if nargin == 0 && ~isempty(self.swigPtr)
+        return
+      end
       if nargin==1 && strcmp(class(varargin{1}),'SwigRef')
         if ~isnull(varargin{1})
           self.swigPtr = varargin{1}.swigPtr;
@@ -74,140 +77,168 @@ classdef  SerializerBase < SwigRef
     function v = internal_SERIALIZED_SPARSITY()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 134);
+        vInitialized = casadiMEX(0, 120);
       end
       v = vInitialized;
     end
-    function v = internal_SERIALIZED_MX()
+    function v = internal_SERIALIZED_MX_v1()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 135);
+        vInitialized = casadiMEX(0, 121);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_DM()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 136);
+        vInitialized = casadiMEX(0, 122);
       end
       v = vInitialized;
     end
-    function v = internal_SERIALIZED_SX()
+    function v = internal_SERIALIZED_SX_v1()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 137);
+        vInitialized = casadiMEX(0, 123);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_LINSOL()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 138);
+        vInitialized = casadiMEX(0, 124);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_FUNCTION()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 139);
+        vInitialized = casadiMEX(0, 125);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_GENERICTYPE()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 140);
+        vInitialized = casadiMEX(0, 126);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_INT()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 141);
+        vInitialized = casadiMEX(0, 127);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_DOUBLE()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 142);
+        vInitialized = casadiMEX(0, 128);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_STRING()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 143);
+        vInitialized = casadiMEX(0, 129);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_SPARSITY_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 144);
+        vInitialized = casadiMEX(0, 130);
       end
       v = vInitialized;
     end
-    function v = internal_SERIALIZED_MX_VECTOR()
+    function v = internal_SERIALIZED_MX_VECTOR_v1()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 145);
+        vInitialized = casadiMEX(0, 131);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_DM_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 146);
+        vInitialized = casadiMEX(0, 132);
       end
       v = vInitialized;
     end
-    function v = internal_SERIALIZED_SX_VECTOR()
+    function v = internal_SERIALIZED_SX_VECTOR_v1()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 147);
+        vInitialized = casadiMEX(0, 133);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_LINSOL_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 148);
+        vInitialized = casadiMEX(0, 134);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_FUNCTION_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 149);
+        vInitialized = casadiMEX(0, 135);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_GENERICTYPE_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 150);
+        vInitialized = casadiMEX(0, 136);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_INT_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 151);
+        vInitialized = casadiMEX(0, 137);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_DOUBLE_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 152);
+        vInitialized = casadiMEX(0, 138);
       end
       v = vInitialized;
     end
     function v = internal_SERIALIZED_STRING_VECTOR()
       persistent vInitialized;
       if isempty(vInitialized)
-        vInitialized = casadiMEX(0, 153);
+        vInitialized = casadiMEX(0, 139);
+      end
+      v = vInitialized;
+    end
+    function v = internal_SERIALIZED_MX()
+      persistent vInitialized;
+      if isempty(vInitialized)
+        vInitialized = casadiMEX(0, 140);
+      end
+      v = vInitialized;
+    end
+    function v = internal_SERIALIZED_SX()
+      persistent vInitialized;
+      if isempty(vInitialized)
+        vInitialized = casadiMEX(0, 141);
+      end
+      v = vInitialized;
+    end
+    function v = internal_SERIALIZED_MX_VECTOR()
+      persistent vInitialized;
+      if isempty(vInitialized)
+        vInitialized = casadiMEX(0, 142);
+      end
+      v = vInitialized;
+    end
+    function v = internal_SERIALIZED_SX_VECTOR()
+      persistent vInitialized;
+      if isempty(vInitialized)
+        vInitialized = casadiMEX(0, 143);
       end
       v = vInitialized;
     end
@@ -217,7 +248,7 @@ classdef  SerializerBase < SwigRef
     %  char = TYPE_TO_STRING(casadi::SerializerBase::SerializationType type)
     %
     %
-     [varargout{1:nargout}] = casadiMEX(1078, varargin{:});
+     [varargout{1:nargout}] = casadiMEX(1270, varargin{:});
     end
   end
 end

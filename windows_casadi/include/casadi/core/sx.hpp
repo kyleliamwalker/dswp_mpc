@@ -2,8 +2,8 @@
  *    This file is part of CasADi.
  *
  *    CasADi -- A symbolic framework for dynamic optimization.
- *    Copyright (C) 2010-2014 Joel Andersson, Joris Gillis, Moritz Diehl,
- *                            K.U. Leuven. All rights reserved.
+ *    Copyright (C) 2010-2023 Joel Andersson, Joris Gillis, Moritz Diehl,
+ *                            KU Leuven. All rights reserved.
  *    Copyright (C) 2011-2014 Greg Horn
  *
  *    CasADi is free software; you can redistribute it and/or
@@ -65,6 +65,27 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
   bool SX::is_symbolic() const;
 
   template<>
+  bool SX::is_call() const;
+
+  template<>
+  std::vector<SXElem> SX::call(const Function& f, const std::vector<SXElem>& dep);
+
+  template<>
+  bool SX::is_output() const;
+
+  template<>
+  bool SX::has_output() const;
+
+  template<>
+  SX SX::get_output(casadi_int oind) const;
+
+  template<>
+  Function SX::which_function() const;
+
+  template<>
+  casadi_int SX::which_output() const;
+
+  template<>
   casadi_int SX::op() const;
 
   template<>
@@ -99,6 +120,20 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
   SX SX::simplify(const SX& x);
 
   template<>
+  SX SX::transform(const SX& x, const Dict& opts);
+
+  template<>
+  SX SX::transform(const SX& x, const std::vector<std::vector<GenericType> >& passes,
+    const Dict& opts);
+
+  template<>
+  std::vector<SX> SX::transform(const std::vector<SX>& x, const Dict& opts);
+
+  template<>
+  std::vector<SX> SX::transform(const std::vector<SX>& x,
+    const std::vector<std::vector<GenericType> >& passes, const Dict& opts);
+
+  template<>
   std::vector<SX>
   SX::substitute(const std::vector<SX>& ex, const std::vector<SX>& v, const std::vector<SX>& vdef);
 
@@ -110,7 +145,26 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
                              std::vector<SX>& ex, bool reverse);
 
   template<>
+  void SX::extract_parametric(const SX &expr, const SX& par,
+      SX& expr_ret, std::vector<SX>& symbols, std::vector<SX>& parametric,
+      const Dict& opts);
+
+  template<>
+  void SX::separate_linear(const SX &expr,
+    const SX &sym_lin, const SX &sym_const,
+    SX& expr_const, SX& expr_lin, SX& expr_nonlin);
+
+  template<>
+  std::vector<SX> SX::cse(const std::vector<SX>& e);
+
+  template<>
   bool SX::depends_on(const SX &x, const SX &arg);
+
+  template<>
+  bool SX::contains_all(const std::vector<SX>& v, const std::vector<SX> &n);
+
+  template<>
+  bool SX::contains_any(const std::vector<SX>& v, const std::vector<SX> &n);
 
   template<>
   SX SX::jacobian(const SX &f, const SX &x, const Dict& opts);
@@ -131,6 +185,9 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
 
   template<>
   std::vector<bool> SX::which_depends(const SX &expr, const SX &var, casadi_int order, bool tr);
+
+  template<>
+  Sparsity SX::jacobian_sparsity(const SX &f, const SX &x);
 
   template<>
   SX SX::taylor(const SX& f, const SX& x,
@@ -154,6 +211,10 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
   std::vector<SX> SX::symvar(const SX& x);
 
   template<>
+  void SX::extract(std::vector<SX>& ex, std::vector<SX>& v_sx,
+      std::vector<SX>& vdef_sx, const Dict& opts);
+
+  template<>
   void SX::shared(std::vector<SX>& ex,
                          std::vector<SX>& v_sx,
                          std::vector<SX> & vdef_sx,
@@ -170,6 +231,9 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
   SX SX::eig_symbolic(const SX& m);
 
   template<>
+  SX SX::det(const SX& A, const std::string& lsolver, const Dict& opts);
+
+  template<>
   void SX::print_split(casadi_int nnz, const SXElem* nonzeros, std::vector<std::string>& nz,
                       std::vector<std::string>& inter);
 
@@ -182,10 +246,47 @@ template<> inline std::string matrixName<SXElem>() { return "SX"; }
   void CASADI_EXPORT SX::to_file(const std::string& filename, const Sparsity& sp,
     const SXElem* nonzeros, const std::string& format_hint);
 
+  template<>
+  bool CASADI_EXPORT SX::simplify_ref_count(std::vector<SX>& arg,
+                                   std::vector<SX>& res,
+                                   const Dict& opts);
+
+  template<>
+  bool CASADI_EXPORT SX::simplify_const_folding(std::vector<SX>& arg,
+                                   std::vector<SX>& res,
+                                   const Dict& opts);
+
+  template<>
+  bool CASADI_EXPORT SX::simplify_combine_terms(std::vector<SX>& arg,
+                                   std::vector<SX>& res,
+                                   const Dict& opts);
+
+#ifdef CASADI_WITH_THREADSAFE_SYMBOLICS
+  template<>
+  std::mutex& SX::get_mutex_temp();
+#endif // CASADI_WITH_THREADSAFE_SYMBOLICS
 
 #ifndef CASADI_SX_INSTANTIATOR_CPP
   extern template class Matrix<SXElem>;
 #endif // CASADI_SX_INSTANTIATOR_CPP
+
+#ifndef SWIG
+  /** \brief Export expressions as .html, .dot, or .casadi_viz, defaulting to expression view.
+
+   * Options are forwarded to Function::export_graph.
+
+      \identifier{2k5} */
+  ///@{
+  /// Without a filename, return the .casadi_viz JSON bundle.
+  CASADI_EXPORT std::string export_graph(const SX& expression, const Dict& opts=Dict());
+  CASADI_EXPORT std::string export_graph(const std::vector<SX>& expressions,
+    const Dict& opts=Dict());
+  CASADI_EXPORT void export_graph(const SX& expression, const std::string& fname,
+    const Dict& opts=Dict());
+  CASADI_EXPORT void export_graph(const std::vector<SX>& expressions, const std::string& fname,
+    const Dict& opts=Dict());
+  ///@}
+#endif // SWIG
 
 } // namespace casadi
 

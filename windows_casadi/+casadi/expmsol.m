@@ -1,12 +1,7 @@
 function varargout = expmsol(varargin)
-    %EXPMSOL Performs a matrix exponentiation expm(A)
+    %EXPMSOL Performs a matrix exponentiation expm(A) General information
     %
     %  Function = EXPMSOL(char name, char solver, Sparsity A, struct opts)
-    %
-    %
-    %General information
-    %===================
-    %
     %
     %
     %>List of available options
@@ -24,11 +19,12 @@ function varargout = expmsol(varargin)
     %|                  |                 | directional      |                  |
     %|                  |                 | derivatives, the |                  |
     %|                  |                 | condition ad_wei |                  |
-    %|                  |                 | ght*nf<=(1-ad_we |                  |
-    %|                  |                 | ight)*na is used |                  |
-    %|                  |                 | where nf and na  |                  |
-    %|                  |                 | are estimates of |                  |
-    %|                  |                 | the number of    |                  |
+    %|                  |                 | ght*nf<=(1-      |                  |
+    %|                  |                 | ad_weight)*na is |                  |
+    %|                  |                 | used where nf    |                  |
+    %|                  |                 | and na are       |                  |
+    %|                  |                 | estimates of the |                  |
+    %|                  |                 | number of        |                  |
     %|                  |                 | forward/reverse  |                  |
     %|                  |                 | mode directional |                  |
     %|                  |                 | derivatives      |                  |
@@ -73,6 +69,21 @@ function varargout = expmsol(varargin)
     %| always_inline    | OT_BOOL         | Force inlining.  | casadi::Function |
     %|                  |                 |                  | Internal         |
     %+------------------+-----------------+------------------+------------------+
+    %| cache            | OT_DICT         | Prepopulate the  | casadi::Function |
+    %|                  |                 | function cache.  | Internal         |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| codegen_options  | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to the    | Internal         |
+    %|                  |                 | code generator   |                  |
+    %|                  |                 | of jit, e.g.     |                  |
+    %|                  |                 | {"stats": true}  |                  |
+    %|                  |                 | to record        |                  |
+    %|                  |                 | statistics       |                  |
+    %|                  |                 | inside the       |                  |
+    %|                  |                 | compiled code.   |                  |
+    %|                  |                 | Default: none    |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| compiler         | OT_STRING       | Just-in-time     | casadi::Function |
     %|                  |                 | compiler plugin  | Internal         |
     %|                  |                 | to be used.      |                  |
@@ -89,6 +100,17 @@ function varargout = expmsol(varargin)
     %|                  |                 | experimental.    |                  |
     %|                  |                 | Syntax may break |                  |
     %|                  |                 | often.           |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| der_options      | OT_DICT         | Default options  | casadi::Function |
+    %|                  |                 | to be used to    | Internal         |
+    %|                  |                 | populate         |                  |
+    %|                  |                 | forward_options, |                  |
+    %|                  |                 | reverse_options, |                  |
+    %|                  |                 | and              |                  |
+    %|                  |                 | jacobian_options |                  |
+    %|                  |                 | before those     |                  |
+    %|                  |                 | options are      |                  |
+    %|                  |                 | merged in.       |                  |
     %+------------------+-----------------+------------------+------------------+
     %| derivative_of    | OT_FUNCTION     | The function is  | casadi::Function |
     %|                  |                 | a derivative of  | Internal         |
@@ -111,9 +133,10 @@ function varargout = expmsol(varargin)
     %| dump_dir         | OT_STRING       | Directory to     | casadi::Function |
     %|                  |                 | dump             | Internal         |
     %|                  |                 | inputs/outputs   |                  |
-    %|                  |                 | to. Make sure    |                  |
-    %|                  |                 | the directory    |                  |
-    %|                  |                 | exists [.]       |                  |
+    %|                  |                 | and traces to.   |                  |
+    %|                  |                 | Make sure the    |                  |
+    %|                  |                 | directory exists |                  |
+    %|                  |                 | [.]              |                  |
     %+------------------+-----------------+------------------+------------------+
     %| dump_format      | OT_STRING       | Choose file      | casadi::Function |
     %|                  |                 | format to dump   | Internal         |
@@ -125,15 +148,27 @@ function varargout = expmsol(varargin)
     %|                  |                 | values of inputs | Internal         |
     %|                  |                 | to file          |                  |
     %|                  |                 | (readable with   |                  |
-    %|                  |                 | DM.from_file )   |                  |
+    %|                  |                 | DM.from_file)    |                  |
     %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
     %+------------------+-----------------+------------------+------------------+
     %| dump_out         | OT_BOOL         | Dump numerical   | casadi::Function |
     %|                  |                 | values of        | Internal         |
     %|                  |                 | outputs to file  |                  |
     %|                  |                 | (readable with   |                  |
-    %|                  |                 | DM.from_file )   |                  |
+    %|                  |                 | DM.from_file)    |                  |
     %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
     %+------------------+-----------------+------------------+------------------+
     %| enable_fd        | OT_BOOL         | Enable           | casadi::Function |
     %|                  |                 | derivative       | Internal         |
@@ -184,6 +219,17 @@ function varargout = expmsol(varargin)
     %|                  |                 | available.       |                  |
     %|                  |                 | [default: true]  |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| error_on_fail    | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when function    | ction            |
+    %|                  |                 | evaluation fails |                  |
+    %|                  |                 | (default true).  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| external_transfo | OT_VECTORVECTOR | List of external | casadi::Function |
+    %| rm               |                 | _transform       | Internal         |
+    %|                  |                 | instruction      |                  |
+    %|                  |                 | arguments.       |                  |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| fd_method        | OT_STRING       | Method for       | casadi::Function |
     %|                  |                 | finite           | Internal         |
     %|                  |                 | differencing     |                  |
@@ -207,9 +253,6 @@ function varargout = expmsol(varargin)
     %|                  |                 | Statistics are   |                  |
     %|                  |                 | now always       |                  |
     %|                  |                 | collected.       |                  |
-    %+------------------+-----------------+------------------+------------------+
-    %| input_scheme     | OT_STRINGVECTOR | Deprecated       | casadi::Function |
-    %|                  |                 | option (ignored) | Internal         |
     %+------------------+-----------------+------------------+------------------+
     %| inputs_check     | OT_BOOL         | Throw exceptions | casadi::Function |
     %|                  |                 | when the         | Internal         |
@@ -260,6 +303,11 @@ function varargout = expmsol(varargin)
     %|                  |                 | Jacobian         |                  |
     %|                  |                 | strategy         |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| jacobian_options | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to a      | Internal         |
+    %|                  |                 | Jacobian         |                  |
+    %|                  |                 | constructor      |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| jit              | OT_BOOL         | Use just-in-time | casadi::Function |
     %|                  |                 | compiler to      | Internal         |
     %|                  |                 | speed up the     |                  |
@@ -309,6 +357,12 @@ function varargout = expmsol(varargin)
     %|                  |                 | wrappers.        |                  |
     %|                  |                 | Default: true    |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| max_io           | OT_INT          | Acceptable       | casadi::Function |
+    %|                  |                 | number of inputs | Internal         |
+    %|                  |                 | and outputs.     |                  |
+    %|                  |                 | Warn if          |                  |
+    %|                  |                 | exceeded.        |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| max_num_dir      | OT_INT          | Specify the      | casadi::Function |
     %|                  |                 | maximum number   | Internal         |
     %|                  |                 | of directions    |                  |
@@ -321,8 +375,26 @@ function varargout = expmsol(varargin)
     %| never_inline     | OT_BOOL         | Forbid inlining. | casadi::Function |
     %|                  |                 |                  | Internal         |
     %+------------------+-----------------+------------------+------------------+
-    %| output_scheme    | OT_STRINGVECTOR | Deprecated       | casadi::Function |
-    %|                  |                 | option (ignored) | Internal         |
+    %| post_expand      | OT_BOOL         | After            | casadi::Function |
+    %|                  |                 | construction,    | Internal         |
+    %|                  |                 | expand this      |                  |
+    %|                  |                 | Function.        |                  |
+    %|                  |                 | Default: False   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| post_expand_opti | OT_DICT         | Options to be    | casadi::Function |
+    %| ons              |                 | passed to post-  | Internal         |
+    %|                  |                 | construction     |                  |
+    %|                  |                 | expansion.       |                  |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_canonical  | OT_BOOL         | When printing    | casadi::Function |
+    %|                  |                 | numerical        | Internal         |
+    %|                  |                 | matrices, use a  |                  |
+    %|                  |                 | format that is   |                  |
+    %|                  |                 | exact and        |                  |
+    %|                  |                 | reproducible in  |                  |
+    %|                  |                 | generated C      |                  |
+    %|                  |                 | code.            |                  |
     %+------------------+-----------------+------------------+------------------+
     %| print_in         | OT_BOOL         | Print numerical  | casadi::Function |
     %|                  |                 | values of inputs | Internal         |
@@ -333,21 +405,21 @@ function varargout = expmsol(varargin)
     %|                  |                 | outputs          |                  |
     %|                  |                 | [default: false] |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| print_time       | OT_BOOL         | print            | casadi::Function |
-    %|                  |                 | information      | Internal         |
+    %| print_time       | OT_BOOL         | print            | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
     %|                  |                 | about execution  |                  |
     %|                  |                 | time. Implies    |                  |
     %|                  |                 | record_time.     |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| record_time      | OT_BOOL         | record           | casadi::Function |
-    %|                  |                 | information      | Internal         |
+    %| record_time      | OT_BOOL         | record           | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
     %|                  |                 | about execution  |                  |
     %|                  |                 | time, for        |                  |
     %|                  |                 | retrieval with   |                  |
     %|                  |                 | stats().         |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| regularity_check | OT_BOOL         | Throw exceptions | casadi::Function |
-    %|                  |                 | when NaN or Inf  | Internal         |
+    %| regularity_check | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when NaN or Inf  | ction            |
     %|                  |                 | appears during   |                  |
     %|                  |                 | evaluation       |                  |
     %+------------------+-----------------+------------------+------------------+
@@ -364,22 +436,18 @@ function varargout = expmsol(varargin)
     %|                  |                 | additional       |                  |
     %|                  |                 | information      |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| verbose          | OT_BOOL         | Verbose          | casadi::Function |
-    %|                  |                 | evaluation  for  | Internal         |
+    %| verbose          | OT_BOOL         | Verbose          | casadi::ProtoFun |
+    %|                  |                 | evaluation  for  | ction            |
     %|                  |                 | debugging        |                  |
     %+------------------+-----------------+------------------+------------------+
     %
     %List of plugins
-    %===============
-    %
-    %
-    %
     %- slicot
     %
     %Note: some of the plugins in this list might not be available on your
-    %system. Also, there might be extra plugins available to you that are not
+    %system.  Also, there might be extra plugins available to you that are not
     %listed here. You can obtain their documentation with
-    %Expm.doc("myextraplugin")
+    %``Expm.doc("myextraplugin")``
     %
     %
     %
@@ -390,15 +458,18 @@ function varargout = expmsol(varargin)
     %
     %
     %
-    %
-    %
-    %--------------------------------------------------------------------------------
-    %
-    %
-    %
-    %Joris Gillis
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22l
     %
     %
     %
-  [varargout{1:nargout}] = casadiMEX(849, varargin{:});
+    %Authors: Joris Gillis
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_21l
+    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/expm.hpp#L44
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/expm.cpp#L44-L47 
+    %
+  [varargout{1:nargout}] = casadiMEX(965, varargin{:});
 end

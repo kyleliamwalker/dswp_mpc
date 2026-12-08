@@ -31,10 +31,16 @@ function varargout = lookupvector(varargin)
     %
     %Duplicates are treated by looking up last occurrence
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1lg
+    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/casadi_misc.hpp#L166
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/casadi_misc.cpp#L166-L175
     %
     %
     %.............
     %
     %
-  [varargout{1:nargout}] = casadiMEX(36, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(39, varargin{:});
 end

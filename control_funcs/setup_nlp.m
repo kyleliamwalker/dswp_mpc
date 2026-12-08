@@ -46,7 +46,6 @@ f = Function('f', {x,u,d}, {ode});
 %% integrator options
 
 intg_options = struct;
-intg_options.tf = dt;      % integrate over one timestep
 intg_options.simplify = true;
 intg_options.number_of_finite_elements = 4;
 
@@ -55,7 +54,7 @@ dae.x = x;
 dae.p = [u;d];
 dae.ode = f(x,u,d);
 
-intg = integrator('intg', 'rk', dae, intg_options);
+intg = integrator('intg', 'rk', dae, 0, dt, intg_options);   % integrate over one timestep
 
 res = intg('x0', x, 'p', [u;d]);
 x_next = res.xf;
@@ -95,6 +94,8 @@ opti.subject_to(x(:,1)==p(1:6,1));
 
 % sqp solver with qrqp, all printing suppressed
 opts = struct;
+% expand the MX graph into SX, much faster to evaluate for small problems
+opts.expand = true;
 opts.qpsol = 'qrqp';
 opts.print_header = false;
 opts.print_iteration = false;

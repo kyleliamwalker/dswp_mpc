@@ -1,24 +1,16 @@
 function varargout = simpleIntegrator(varargin)
-    %SIMPLEINTEGRATOR Simplified wrapper for the Integrator class Constructs an integrator using
+    %SIMPLEINTEGRATOR Simplified wrapper for the Integrator class.
     %
     %  Function = SIMPLEINTEGRATOR(Function f, char integrator, struct integrator_options)
     %
-    %the same syntax as simpleRK and simpleIRK. The constructed function has
-    %three inputs, corresponding to initial state (x0), parameter (p) and
-    %integration time (h) and one output, corresponding to final state (xf).
     %
-    %Parameters:
-    %-----------
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1st
     %
-    %f:  ODE function with two inputs (x and p) and one output (xdot)
-    %
-    %N:  Number of integrator steps
-    %
-    %order:  Order of interpolating polynomials
-    %
-    %scheme:   Collocation scheme, as excepted by collocationPoints function.
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.hpp#L356
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.cpp#L356-L395
     %
     %
-    %
-  [varargout{1:nargout}] = casadiMEX(945, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(1096, varargin{:});
 end

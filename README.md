@@ -14,7 +14,7 @@ For the feedforward and MPC launchpads, wave elevation is measured at a location
 
 - MATLAB (tested with R2026b)
 - Communications Toolbox (`awgn`, used to add measurement noise in the DSWP launchpads)
-- [CasADi](https://web.casadi.org/) for the MPC launchpad. The Windows version at the time of upload is included in `windows_casadi/` to avoid version issues; on Linux/macOS install CasADi for your platform and add it to the path.
+- [CasADi](https://web.casadi.org/) for the MPC launchpad. CasADi 3.8.2 for Windows (MATLAB) is bundled in `windows_casadi/` to avoid version issues; on Linux/macOS install CasADi for your platform and add it to the path.
 
 ## Running
 

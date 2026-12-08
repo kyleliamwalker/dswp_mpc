@@ -2,8 +2,8 @@
  *    This file is part of CasADi.
  *
  *    CasADi -- A symbolic framework for dynamic optimization.
- *    Copyright (C) 2010-2014 Joel Andersson, Joris Gillis, Moritz Diehl,
- *                            K.U. Leuven. All rights reserved.
+ *    Copyright (C) 2010-2023 Joel Andersson, Joris Gillis, Moritz Diehl,
+ *                            KU Leuven. All rights reserved.
  *    Copyright (C) 2011-2014 Greg Horn
  *
  *    CasADi is free software; you can redistribute it and/or
@@ -77,9 +77,9 @@ namespace casadi {
 
     enum SerializationType {
       SERIALIZED_SPARSITY,
-      SERIALIZED_MX,
+      SERIALIZED_MX_v1,
       SERIALIZED_DM,
-      SERIALIZED_SX,
+      SERIALIZED_SX_v1,
       SERIALIZED_LINSOL,
       SERIALIZED_FUNCTION,
       SERIALIZED_GENERICTYPE,
@@ -87,15 +87,19 @@ namespace casadi {
       SERIALIZED_DOUBLE,
       SERIALIZED_STRING,
       SERIALIZED_SPARSITY_VECTOR,
-      SERIALIZED_MX_VECTOR,
+      SERIALIZED_MX_VECTOR_v1,
       SERIALIZED_DM_VECTOR,
-      SERIALIZED_SX_VECTOR,
+      SERIALIZED_SX_VECTOR_v1,
       SERIALIZED_LINSOL_VECTOR,
       SERIALIZED_FUNCTION_VECTOR,
       SERIALIZED_GENERICTYPE_VECTOR,
       SERIALIZED_INT_VECTOR,
       SERIALIZED_DOUBLE_VECTOR,
       SERIALIZED_STRING_VECTOR,
+      SERIALIZED_MX,
+      SERIALIZED_SX,
+      SERIALIZED_MX_VECTOR,
+      SERIALIZED_SX_VECTOR
     };
 
     static std::string type_to_string(SerializationType type);
@@ -121,8 +125,10 @@ namespace casadi {
 
     Sparsity blind_unpack_sparsity();
     MX blind_unpack_mx();
+    MX blind_unpack_mx_v1();
     Matrix<double> blind_unpack_dm();
     Matrix<SXElem> blind_unpack_sx();
+    Matrix<SXElem> blind_unpack_sx_v1();
     Linsol blind_unpack_linsol();
     Function blind_unpack_function();
     GenericType blind_unpack_generictype();
@@ -131,8 +137,10 @@ namespace casadi {
     std::string blind_unpack_string();
     std::vector<Sparsity> blind_unpack_sparsity_vector();
     std::vector<MX> blind_unpack_mx_vector();
+    std::vector<MX> blind_unpack_mx_vector_v1();
     std::vector< Matrix<double> > blind_unpack_dm_vector();
     std::vector< Matrix<SXElem> > blind_unpack_sx_vector();
+    std::vector< Matrix<SXElem> > blind_unpack_sx_vector_v1();
     std::vector<Linsol> blind_unpack_linsol_vector();
     std::vector<Function> blind_unpack_function_vector();
     std::vector<GenericType> blind_unpack_generictype_vector();
@@ -177,19 +185,52 @@ namespace casadi {
      * This class is intended for advanced users that want to circumvent the restrictions
      * of standard pickling/matlab save load, ie no raw SX/MX symbols allowed.
      * 
-     * \example
-     * x = SX.sym('x');
-     * s = StringSerializer();
-     * s.pack(x);
-     * s.pack(sin(x));
-     * 
-     * data = s.encode();
-     * 
-     * s = StringDeserializer(data);
-     * a = s.unpack();
-     * b = s.unpack();
-     * \endexample
-     * 
+     * \lang{python}
+     * \doctest
+     * >>> x = SX.sym('x')
+     * >>> s = StringSerializer()
+     * >>> s.pack(x)
+     * >>> s.pack(sin(x))
+     * >>> data = s.encode()
+     * >>> s = StringDeserializer(data)
+     * >>> a = s.unpack()
+     * >>> b = s.unpack()
+     * >>> a, b
+     * (SX(x), SX(sin(x)))
+     * \enddoctest
+     * \endlang
+     *
+     * \lang{matlab}
+     * \doctest
+     * >> x = SX.sym('x');
+     * >> s = StringSerializer();
+     * >> s.pack(x);
+     * >> s.pack(sin(x));
+     * >> data = s.encode();
+     * >> s = StringDeserializer(data);
+     * >> a = s.unpack();
+     * >> b = s.unpack();
+     * >> a, b
+     * x
+     * sin(x)
+     * \enddoctest
+     * \endlang
+     *
+     * \lang{julia}
+     * \doctest
+     * julia> x = ca.SX.sym("x");
+     * julia> s = ca.StringSerializer();
+     * julia> ca.pack(s, x)
+     * julia> ca.pack(s, sin(x))
+     * julia> data = ca.encode(s);
+     * julia> s = ca.StringDeserializer(data);
+     * julia> a = ca.unpack(s);
+     * julia> b = ca.unpack(s);
+     * julia> a, b
+     * (x, sin(x))
+     * \enddoctest
+     * \endlang
+     *
      * Note:
      *  Saving SX/MX objects individually has a substantial overhead
      *  (both time and length of encoded string).
@@ -197,16 +238,17 @@ namespace casadi {
      *  the overhead.
      * 
      * 
-     * \seealso Function::save, Function::serialize, StringDeserializer, FileSerializer
-     * 
-     */
+     * \see Function::save, Function::serialize, StringDeserializer, FileSerializer
+     *
+        \identifier{7o} */
     StringSerializer(const Dict& opts = Dict());
     ~StringSerializer();
 
     /** \brief Returns a string that holds the serialized objects
      * 
      * As a side effect, this method clears the internal buffer
-    */
+
+        \identifier{7p} */
     std::string encode();
   };
 
@@ -214,8 +256,9 @@ namespace casadi {
   public:
     /** \brief Advanced serialization of CasADi objects
      * 
-     * \seealso StringSerializer, FileDeserializer
-     */
+     * \see StringSerializer, FileDeserializer
+
+        \identifier{7q} */
     FileSerializer(const std::string& fname, const Dict& opts = Dict());
     ~FileSerializer();
   };
@@ -225,14 +268,16 @@ namespace casadi {
 
     /** \brief Advanced deserialization of CasADi objects
      * 
-     * \seealso StringDeserializer
-     */
-    StringDeserializer(const std::string& string);
+     * \see StringDeserializer
+
+        \identifier{7r} */
+    StringDeserializer(const std::string& string="");
     ~StringDeserializer();
 
 
     /** \brief Sets the string to deserialize objects from
-    */
+
+        \identifier{7s} */
     void decode(const std::string& string);
   };
 
@@ -240,8 +285,9 @@ namespace casadi {
   public:
      /** \brief Advanced deserialization of CasADi objects
      * 
-     * \seealso FileSerializer
-     */
+     * \see FileSerializer
+
+         \identifier{7t} */
     FileDeserializer(const std::string& fname);
     ~FileDeserializer();
   };

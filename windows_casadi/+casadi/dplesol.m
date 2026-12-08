@@ -28,8 +28,10 @@ function varargout = dplesol(varargin)
     %
     %
     %
-    %Discrete periodic Lyapunov Equation solver Given matrices $A_k$ and
-    %symmetric $V_k, k = 0..K-1$
+    %
+    %
+    %Discrete periodic Lyapunov Equation solver Given matrices  $A_k$ and
+    %symmetric  $V_k, k = 0..K-1$
     %
     %::
     %
@@ -37,7 +39,7 @@ function varargout = dplesol(varargin)
     %  V_k in R^n
     %  
     %
-    %provides all of $P_k$ that satisfy:
+    %provides all of  $P_k$ that satisfy:
     %
     %::
     %
@@ -45,12 +47,7 @@ function varargout = dplesol(varargin)
     %  P_k+1 = A_k*P_k*A_k' + V_k  for k = 1..K-1
     %  
     %
-    %
-    %
     %General information
-    %===================
-    %
-    %
     %
     %>List of available options
     %
@@ -67,11 +64,12 @@ function varargout = dplesol(varargin)
     %|                  |                 | directional      |                  |
     %|                  |                 | derivatives, the |                  |
     %|                  |                 | condition ad_wei |                  |
-    %|                  |                 | ght*nf<=(1-ad_we |                  |
-    %|                  |                 | ight)*na is used |                  |
-    %|                  |                 | where nf and na  |                  |
-    %|                  |                 | are estimates of |                  |
-    %|                  |                 | the number of    |                  |
+    %|                  |                 | ght*nf<=(1-      |                  |
+    %|                  |                 | ad_weight)*na is |                  |
+    %|                  |                 | used where nf    |                  |
+    %|                  |                 | and na are       |                  |
+    %|                  |                 | estimates of the |                  |
+    %|                  |                 | number of        |                  |
     %|                  |                 | forward/reverse  |                  |
     %|                  |                 | mode directional |                  |
     %|                  |                 | derivatives      |                  |
@@ -116,6 +114,21 @@ function varargout = dplesol(varargin)
     %| always_inline    | OT_BOOL         | Force inlining.  | casadi::Function |
     %|                  |                 |                  | Internal         |
     %+------------------+-----------------+------------------+------------------+
+    %| cache            | OT_DICT         | Prepopulate the  | casadi::Function |
+    %|                  |                 | function cache.  | Internal         |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| codegen_options  | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to the    | Internal         |
+    %|                  |                 | code generator   |                  |
+    %|                  |                 | of jit, e.g.     |                  |
+    %|                  |                 | {"stats": true}  |                  |
+    %|                  |                 | to record        |                  |
+    %|                  |                 | statistics       |                  |
+    %|                  |                 | inside the       |                  |
+    %|                  |                 | compiled code.   |                  |
+    %|                  |                 | Default: none    |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| compiler         | OT_STRING       | Just-in-time     | casadi::Function |
     %|                  |                 | compiler plugin  | Internal         |
     %|                  |                 | to be used.      |                  |
@@ -131,6 +144,17 @@ function varargout = dplesol(varargin)
     %|                  |                 | experimental.    |                  |
     %|                  |                 | Syntax may break |                  |
     %|                  |                 | often.           |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| der_options      | OT_DICT         | Default options  | casadi::Function |
+    %|                  |                 | to be used to    | Internal         |
+    %|                  |                 | populate         |                  |
+    %|                  |                 | forward_options, |                  |
+    %|                  |                 | reverse_options, |                  |
+    %|                  |                 | and              |                  |
+    %|                  |                 | jacobian_options |                  |
+    %|                  |                 | before those     |                  |
+    %|                  |                 | options are      |                  |
+    %|                  |                 | merged in.       |                  |
     %+------------------+-----------------+------------------+------------------+
     %| derivative_of    | OT_FUNCTION     | The function is  | casadi::Function |
     %|                  |                 | a derivative of  | Internal         |
@@ -153,9 +177,10 @@ function varargout = dplesol(varargin)
     %| dump_dir         | OT_STRING       | Directory to     | casadi::Function |
     %|                  |                 | dump             | Internal         |
     %|                  |                 | inputs/outputs   |                  |
-    %|                  |                 | to. Make sure    |                  |
-    %|                  |                 | the directory    |                  |
-    %|                  |                 | exists [.]       |                  |
+    %|                  |                 | and traces to.   |                  |
+    %|                  |                 | Make sure the    |                  |
+    %|                  |                 | directory exists |                  |
+    %|                  |                 | [.]              |                  |
     %+------------------+-----------------+------------------+------------------+
     %| dump_format      | OT_STRING       | Choose file      | casadi::Function |
     %|                  |                 | format to dump   | Internal         |
@@ -167,15 +192,27 @@ function varargout = dplesol(varargin)
     %|                  |                 | values of inputs | Internal         |
     %|                  |                 | to file          |                  |
     %|                  |                 | (readable with   |                  |
-    %|                  |                 | DM.from_file )   |                  |
+    %|                  |                 | DM.from_file)    |                  |
     %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
     %+------------------+-----------------+------------------+------------------+
     %| dump_out         | OT_BOOL         | Dump numerical   | casadi::Function |
     %|                  |                 | values of        | Internal         |
     %|                  |                 | outputs to file  |                  |
     %|                  |                 | (readable with   |                  |
-    %|                  |                 | DM.from_file )   |                  |
+    %|                  |                 | DM.from_file)    |                  |
     %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
     %+------------------+-----------------+------------------+------------------+
     %| enable_fd        | OT_BOOL         | Enable           | casadi::Function |
     %|                  |                 | derivative       | Internal         |
@@ -230,6 +267,11 @@ function varargout = dplesol(varargin)
     %|                  |                 | unstability      |                  |
     %|                  |                 | detection        |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| error_on_fail    | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when function    | ction            |
+    %|                  |                 | evaluation fails |                  |
+    %|                  |                 | (default true).  |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| error_unstable   | OT_BOOL         | Throw an         | casadi::Dple     |
     %|                  |                 | exception when   |                  |
     %|                  |                 | it is detected   |                  |
@@ -239,6 +281,12 @@ function varargout = dplesol(varargin)
     %|                  |                 | eigenvalues      |                  |
     %|                  |                 | greater than     |                  |
     %|                  |                 | 1-eps_unstable   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| external_transfo | OT_VECTORVECTOR | List of external | casadi::Function |
+    %| rm               |                 | _transform       | Internal         |
+    %|                  |                 | instruction      |                  |
+    %|                  |                 | arguments.       |                  |
+    %|                  |                 | Default: empty   |                  |
     %+------------------+-----------------+------------------+------------------+
     %| fd_method        | OT_STRING       | Method for       | casadi::Function |
     %|                  |                 | finite           | Internal         |
@@ -263,9 +311,6 @@ function varargout = dplesol(varargin)
     %|                  |                 | Statistics are   |                  |
     %|                  |                 | now always       |                  |
     %|                  |                 | collected.       |                  |
-    %+------------------+-----------------+------------------+------------------+
-    %| input_scheme     | OT_STRINGVECTOR | Deprecated       | casadi::Function |
-    %|                  |                 | option (ignored) | Internal         |
     %+------------------+-----------------+------------------+------------------+
     %| inputs_check     | OT_BOOL         | Throw exceptions | casadi::Function |
     %|                  |                 | when the         | Internal         |
@@ -316,6 +361,11 @@ function varargout = dplesol(varargin)
     %|                  |                 | Jacobian         |                  |
     %|                  |                 | strategy         |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| jacobian_options | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to a      | Internal         |
+    %|                  |                 | Jacobian         |                  |
+    %|                  |                 | constructor      |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| jit              | OT_BOOL         | Use just-in-time | casadi::Function |
     %|                  |                 | compiler to      | Internal         |
     %|                  |                 | speed up the     |                  |
@@ -365,6 +415,12 @@ function varargout = dplesol(varargin)
     %|                  |                 | wrappers.        |                  |
     %|                  |                 | Default: true    |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| max_io           | OT_INT          | Acceptable       | casadi::Function |
+    %|                  |                 | number of inputs | Internal         |
+    %|                  |                 | and outputs.     |                  |
+    %|                  |                 | Warn if          |                  |
+    %|                  |                 | exceeded.        |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| max_num_dir      | OT_INT          | Specify the      | casadi::Function |
     %|                  |                 | maximum number   | Internal         |
     %|                  |                 | of directions    |                  |
@@ -377,12 +433,30 @@ function varargout = dplesol(varargin)
     %| never_inline     | OT_BOOL         | Forbid inlining. | casadi::Function |
     %|                  |                 |                  | Internal         |
     %+------------------+-----------------+------------------+------------------+
-    %| output_scheme    | OT_STRINGVECTOR | Deprecated       | casadi::Function |
-    %|                  |                 | option (ignored) | Internal         |
-    %+------------------+-----------------+------------------+------------------+
     %| pos_def          | OT_BOOL         | Assume P         | casadi::Dple     |
     %|                  |                 | positive         |                  |
     %|                  |                 | definite         |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| post_expand      | OT_BOOL         | After            | casadi::Function |
+    %|                  |                 | construction,    | Internal         |
+    %|                  |                 | expand this      |                  |
+    %|                  |                 | Function.        |                  |
+    %|                  |                 | Default: False   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| post_expand_opti | OT_DICT         | Options to be    | casadi::Function |
+    %| ons              |                 | passed to post-  | Internal         |
+    %|                  |                 | construction     |                  |
+    %|                  |                 | expansion.       |                  |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_canonical  | OT_BOOL         | When printing    | casadi::Function |
+    %|                  |                 | numerical        | Internal         |
+    %|                  |                 | matrices, use a  |                  |
+    %|                  |                 | format that is   |                  |
+    %|                  |                 | exact and        |                  |
+    %|                  |                 | reproducible in  |                  |
+    %|                  |                 | generated C      |                  |
+    %|                  |                 | code.            |                  |
     %+------------------+-----------------+------------------+------------------+
     %| print_in         | OT_BOOL         | Print numerical  | casadi::Function |
     %|                  |                 | values of inputs | Internal         |
@@ -393,21 +467,21 @@ function varargout = dplesol(varargin)
     %|                  |                 | outputs          |                  |
     %|                  |                 | [default: false] |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| print_time       | OT_BOOL         | print            | casadi::Function |
-    %|                  |                 | information      | Internal         |
+    %| print_time       | OT_BOOL         | print            | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
     %|                  |                 | about execution  |                  |
     %|                  |                 | time. Implies    |                  |
     %|                  |                 | record_time.     |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| record_time      | OT_BOOL         | record           | casadi::Function |
-    %|                  |                 | information      | Internal         |
+    %| record_time      | OT_BOOL         | record           | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
     %|                  |                 | about execution  |                  |
     %|                  |                 | time, for        |                  |
     %|                  |                 | retrieval with   |                  |
     %|                  |                 | stats().         |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| regularity_check | OT_BOOL         | Throw exceptions | casadi::Function |
-    %|                  |                 | when NaN or Inf  | Internal         |
+    %| regularity_check | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when NaN or Inf  | ction            |
     %|                  |                 | appears during   |                  |
     %|                  |                 | evaluation       |                  |
     %+------------------+-----------------+------------------+------------------+
@@ -424,8 +498,8 @@ function varargout = dplesol(varargin)
     %|                  |                 | additional       |                  |
     %|                  |                 | information      |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| verbose          | OT_BOOL         | Verbose          | casadi::Function |
-    %|                  |                 | evaluation  for  | Internal         |
+    %| verbose          | OT_BOOL         | Verbose          | casadi::ProtoFun |
+    %|                  |                 | evaluation  for  | ction            |
     %|                  |                 | debugging        |                  |
     %+------------------+-----------------+------------------+------------------+
     %
@@ -451,16 +525,12 @@ function varargout = dplesol(varargin)
     %+-----------+-------+------------------------------------------------------+
     %
     %List of plugins
-    %===============
-    %
-    %
-    %
     %- slicot
     %
     %Note: some of the plugins in this list might not be available on your
-    %system. Also, there might be extra plugins available to you that are not
+    %system.  Also, there might be extra plugins available to you that are not
     %listed here. You can obtain their documentation with
-    %Dple.doc("myextraplugin")
+    %``Dple.doc("myextraplugin")``
     %
     %
     %
@@ -481,6 +551,8 @@ function varargout = dplesol(varargin)
     %Periodic Optimal Control ofNonlinear Mechanical Systems, PhD Thesis,
     %KULeuven, 2015
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22j
+    %
     %>List of available options
     %
     %+-----------------------+-----------+--------------------------------------+
@@ -499,16 +571,19 @@ function varargout = dplesol(varargin)
     %|                       |           | to zero                              |
     %+-----------------------+-----------+--------------------------------------+
     %
-    %--------------------------------------------------------------------------------
     %
     %
+    %Authors: Joris Gillis
     %
-    %Joris Gillis
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_21o
     %
-    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.hpp#L97
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/dple.cpp#L97-L100 
     %
     %.............
     %
     %
-  [varargout{1:nargout}] = casadiMEX(841, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(957, varargin{:});
 end

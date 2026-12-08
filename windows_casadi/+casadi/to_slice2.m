@@ -5,7 +5,11 @@ function varargout = to_slice2(varargin)
     %
     %true)
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/slice.hpp#L254
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/slice.cpp#L254-L287
     %
     %
-  [varargout{1:nargout}] = casadiMEX(202, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(219, varargin{:});
 end

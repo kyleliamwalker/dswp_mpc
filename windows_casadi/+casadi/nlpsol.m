@@ -6,6 +6,7 @@ function varargout = nlpsol(varargin)
     %  Function = NLPSOL(char name, char solver, struct:SX nlp, struct opts)
     %  Function = NLPSOL(char name, char solver, struct:MX nlp, struct opts)
     %  Function = NLPSOL(char name, char solver, char fname, struct opts)
+    %  Function = NLPSOL(char name, char solver, Function nlp, struct opts)
     %
     %
     %.......
@@ -16,6 +17,7 @@ function varargout = nlpsol(varargin)
     %  NLPSOL(char name, char solver, NlpBuilder nl, struct opts)
     %  NLPSOL(char name, char solver, struct:MX nlp, struct opts)
     %  NLPSOL(char name, char solver, char fname, struct opts)
+    %  NLPSOL(char name, char solver, Function nlp, struct opts)
     %
     %
     %
@@ -30,8 +32,11 @@ function varargout = nlpsol(varargin)
     %
     %
     %
-    %Create an NLP solver Creates a solver for the following parametric nonlinear
-    %program (NLP):
+    %
+    %
+    %Create an NLP solver
+    %
+    %Returns a Function that solves the parametric nonlinear program (NLP)
     %
     %::
     %
@@ -49,21 +54,198 @@ function varargout = nlpsol(varargin)
     %
     %
     %
+    %The problem is given as a dictionary with fields "x" (decision variables,
+    %a dense vector), "f" (scalar objective), and optionally "p" (parameters,
+    %dense vector) and "g" (constraint expression, dense vector). All entries
+    %must be of one symbolic type (SX or MX). A missing "f" is taken as 0 and a
+    %missing "g" as an empty vector; any other field name is an error, as is a
+    %symbol in "f" or "g" that is not part of "x" or "p". The problem can
+    %also be given as a Function with inputs "x", "p" and outputs "f",
+    %"g" (for instance one created with external), as the name of a shared
+    %library or a ".c" file (compiled on the fly with clang) containing such a
+    %function named "nlp", as an Importer, or as an NlpBuilder (an .nl file).
+    %
+    %The returned Function has inputs x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0
+    %(see nlpsol_in) and outputs x, f, g, lam_x, lam_g, lam_p (see nlpsol_out).
+    %Call it with keyword arguments (returns a dictionary) or positionally with
+    %all 8 inputs (returns a tuple). Omitted inputs take their defaults: -inf for
+    %lbx and lbg, +inf for ubx and ubg, 0 otherwise (see nlpsol_default_in). A
+    %scalar passed for a vector input is broadcast to every entry. An input with
+    %lb > ub, lb = +inf or ub = -inf raises an "Ill-posed problem" error.
+    %
+    %Multiplier convention: lam_x and lam_g are the Lagrange multipliers of the
+    %bound constraints on x and g; a multiplier is negative when the lower bound
+    %is active and positive when the upper bound is active, such that grad_x f +
+    %jac_x(g)' lam_g + lam_x = 0 at the solution. lam_p is the multiplier of p ==
+    %P, i.e. minus the gradient of the optimal objective with respect to p.
+    %lam_x0 and lam_g0 are only used by solvers that support warm starts.
+    %
+    %When the solver does not converge, the result still holds the last iterate
+    %and stats() reports "success" False and the plugin-specific
+    %"return_status"; with option "error_on_fail" True an exception is raised
+    %instead (default False for nlpsol).
+    %
+    %Options common to all plugins (the plugin options follow in the tables
+    %below):
+    %
+    %- "expand": convert an MX problem to SX before creating the derivative functions (default false). Usually faster evaluation; fails on nodes without SX support.
+    %- "print_time": print a timing table after each call (default true for nlpsol).
+    %- "error_on_fail": raise on an unsuccessful solve (default false).
+    %- "calc_lam_x", "calc_lam_p", "calc_f", "calc_g": recompute lam_x (from the stationarity condition), lam_p, f and g in the base class from the solution returned by the plugin (defaults false, true, false, false). "calc_multipliers" sets calc_lam_x and calc_lam_p.
+    %- "bound_consistency": after the solve, clip x and g to their bounds and set each multiplier to the sign of its active bound, or 0 when both bounds are infinite (default false).
+    %- "discrete": list of nx booleans marking integer variables; requires a plugin with integer support, otherwise an error at construction.
+    %- "equality": list of ng booleans hinting which constraints have equal bounds.
+    %- "warn_initial_bounds": warn when x0 violates lbx or ubx (default false).
+    %- "iteration_callback": a Function (typically a Callback) with the nlpsol output scheme as inputs, called every "iteration_callback_step" iterations with the current iterate.
+    %- "detect_simple_bounds": move entries of g that are bounds on a single variable into the simple bounds lbx/ubx (default false).
+    %- "verbose", "monitor", "show_eval_warnings", "common_options", "specific_options": control diagnostics and the options of the generated derivative functions.
+    %
+    %
+    %
+    %Plugin options are passed in a nested dictionary under the plugin name (e.g.
+    %{"ipopt": {"print_level": 0}}) or dotted ("ipopt.print_level"). The
+    %call to the returned Function can be embedded in an MX expression and
+    %differentiated: the sensitivities of the primal-dual solution with respect
+    %to any input follow from the KKT conditions.
+    %
+    %::
+    %
+    %  >> x = SX.sym('x'); y = SX.sym('y'); p = SX.sym('p');
+    %  >> nlp = struct('x', vertcat(x, y), 'p', p, 'f', (1 - x)^2 + p*(y - x^2)^2, 'g', x + y);
+    %  >> opts = struct('print_time', false, 'ipopt', struct('print_level', 0, 'sb', 'yes'));
+    %  >> S = nlpsol('S', 'ipopt', nlp, opts); disp(S)
+    %  S:(x0[2],p,lbx[2],ubx[2],lbg,ubg,lam_x0[2],lam_g0)->(x[2],f,g,lam_x[2],lam_g,lam_p) ...
+    %  >> sol = S('x0', [2.5; 3.0], 'p', 100, 'lbg', -1, 'ubg', 1);
+    %  >> sol.f, sol.x
+    %  0.1456
+    %  [0.6188, 0.3812]
+    %  >> st = S.stats(); disp(st.success), disp(st.return_status)
+    %  1
+    %  Solve_Succeeded
+    %  >> [x_opt, f_opt, g_opt, lam_x, lam_g, lam_p] = S([2.5; 3.0], 100, -inf, inf, -1, 1, 0, 0);
+    %  >> f_opt, lam_g
+    %  0.1456
+    %  0.3407
+    %  >> sol = S('p', 100); disp(sol.x)
+    %  [1, 1]
+    %  
+    %
+    %::
+    %
+    %  >> x = SX.sym('x'); p = SX.sym('p');
+    %  >> opts = struct('print_time', false, 'ipopt', struct('print_level', 0, 'sb', 'yes'));
+    %  >> S = nlpsol('S', 'ipopt', struct('x', x, 'p', p, 'f', (x - p)^2 + 3*p, 'g', 2*x), opts);
+    %  >> sol = S('p', 1, 'lbg', 4); sol.x, sol.lam_g
+    %  2
+    %  -1
+    %  >> sol.lam_p
+    %  -1
+    %  >> sol = S('p', 1, 'ubx', 0); sol.lam_x
+    %  2
+    %  >> pm = MX.sym('p'); sol = S('p', pm);
+    %  >> dxdp = Function('dxdp', {pm}, {jacobian(sol.x, pm)}); disp(dxdp(5))
+    %  1
+    %  
+    %
+    %::
+    %
+    %  >> x = SX.sym('x');
+    %  >> opts = struct('print_time', false, 'ipopt', struct('print_level', 0, 'sb', 'yes'));
+    %  >> S = nlpsol('S', 'ipopt', struct('x', x, 'f', x, 'g', x), opts);
+    %  >> sol = S('lbx', 0, 'ubx', 1, 'lbg', 2, 'ubg', 3);
+    %  >> st = S.stats(); disp(st.success), disp(st.return_status)
+    %  0
+    %  Infeasible_Problem_Detected
+    %  >> opts.error_on_fail = true;
+    %  >> S = nlpsol('S', 'ipopt', struct('x', x, 'f', x, 'g', x), opts);
+    %  >> try, S('lbx', 0, 'ubx', 1, 'lbg', 2, 'ubg', 3); catch e, msg = e.message; end
+    %  >> contains(msg, 'nlpsol process failed')
+    %  1
+    %  >> try, S('lbx', 1, 'ubx', 0); catch e, msg = e.message; end
+    %  >> contains(msg, 'Ill-posed problem detected: LBX[0] <= UBX[0] was violated')
+    %  1
+    %  >> nlp = struct('x', x, 'f', x, 'h', x);
+    %  >> try, nlpsol('S', 'ipopt', nlp, opts); catch e, msg = e.message; end
+    %  >> contains(msg, 'No such field: h')
+    %  1
+    %  
+    %
     %General information
-    %===================
-    %
-    %
     %
     %>List of available options
     %
     %+------------------+-----------------+------------------+------------------+
     %|        Id        |      Type       |   Description    |     Used in      |
     %+==================+=================+==================+==================+
+    %| ad_weight        | OT_DOUBLE       | Weighting factor | casadi::Function |
+    %|                  |                 | for derivative   | Internal         |
+    %|                  |                 | calculation.When |                  |
+    %|                  |                 | there is an      |                  |
+    %|                  |                 | option of either |                  |
+    %|                  |                 | using forward or |                  |
+    %|                  |                 | reverse mode     |                  |
+    %|                  |                 | directional      |                  |
+    %|                  |                 | derivatives, the |                  |
+    %|                  |                 | condition ad_wei |                  |
+    %|                  |                 | ght*nf<=(1-      |                  |
+    %|                  |                 | ad_weight)*na is |                  |
+    %|                  |                 | used where nf    |                  |
+    %|                  |                 | and na are       |                  |
+    %|                  |                 | estimates of the |                  |
+    %|                  |                 | number of        |                  |
+    %|                  |                 | forward/reverse  |                  |
+    %|                  |                 | mode directional |                  |
+    %|                  |                 | derivatives      |                  |
+    %|                  |                 | needed. By       |                  |
+    %|                  |                 | default,         |                  |
+    %|                  |                 | ad_weight is     |                  |
+    %|                  |                 | calculated       |                  |
+    %|                  |                 | automatically,   |                  |
+    %|                  |                 | but this can be  |                  |
+    %|                  |                 | overridden by    |                  |
+    %|                  |                 | setting this     |                  |
+    %|                  |                 | option. In       |                  |
+    %|                  |                 | particular, 0    |                  |
+    %|                  |                 | means forcing    |                  |
+    %|                  |                 | forward mode and |                  |
+    %|                  |                 | 1 forcing        |                  |
+    %|                  |                 | reverse mode.    |                  |
+    %|                  |                 | Leave unset for  |                  |
+    %|                  |                 | (class specific) |                  |
+    %|                  |                 | heuristics.      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| ad_weight_sp     | OT_DOUBLE       | Weighting factor | casadi::Function |
+    %|                  |                 | for sparsity     | Internal         |
+    %|                  |                 | pattern          |                  |
+    %|                  |                 | calculation calc |                  |
+    %|                  |                 | ulation.Override |                  |
+    %|                  |                 | s default        |                  |
+    %|                  |                 | behavior. Set to |                  |
+    %|                  |                 | 0 and 1 to force |                  |
+    %|                  |                 | forward and      |                  |
+    %|                  |                 | reverse mode     |                  |
+    %|                  |                 | respectively.    |                  |
+    %|                  |                 | Cf. option       |                  |
+    %|                  |                 | "ad_weight".     |                  |
+    %|                  |                 | When set to -1,  |                  |
+    %|                  |                 | sparsity is      |                  |
+    %|                  |                 | completely       |                  |
+    %|                  |                 | ignored and      |                  |
+    %|                  |                 | dense matrices   |                  |
+    %|                  |                 | are used.        |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| always_inline    | OT_BOOL         | Force inlining.  | casadi::Function |
+    %|                  |                 |                  | Internal         |
+    %+------------------+-----------------+------------------+------------------+
     %| bound_consistenc | OT_BOOL         | Ensure that      | casadi::Nlpsol   |
     %| y                |                 | primal-dual      |                  |
     %|                  |                 | solution is      |                  |
     %|                  |                 | consistent with  |                  |
     %|                  |                 | the bounds       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| cache            | OT_DICT         | Prepopulate the  | casadi::Function |
+    %|                  |                 | function cache.  | Internal         |
+    %|                  |                 | Default: empty   |                  |
     %+------------------+-----------------+------------------+------------------+
     %| calc_f           | OT_BOOL         | Calculate 'f' in | casadi::Nlpsol   |
     %|                  |                 | the Nlpsol base  |                  |
@@ -89,9 +271,93 @@ function varargout = nlpsol(varargin)
     %|                  |                 | the Nlpsol base  |                  |
     %|                  |                 | class            |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| codegen_options  | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to the    | Internal         |
+    %|                  |                 | code generator   |                  |
+    %|                  |                 | of jit, e.g.     |                  |
+    %|                  |                 | {"stats": true}  |                  |
+    %|                  |                 | to record        |                  |
+    %|                  |                 | statistics       |                  |
+    %|                  |                 | inside the       |                  |
+    %|                  |                 | compiled code.   |                  |
+    %|                  |                 | Default: none    |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| common_options   | OT_DICT         | Options for      | casadi::OracleFu |
     %|                  |                 | auto-generated   | nction           |
     %|                  |                 | functions        |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| compiler         | OT_STRING       | Just-in-time     | casadi::Function |
+    %|                  |                 | compiler plugin  | Internal         |
+    %|                  |                 | to be used.      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| custom_jacobian  | OT_FUNCTION     | Override         | casadi::Function |
+    %|                  |                 | CasADi's AD. Use | Internal         |
+    %|                  |                 | together with    |                  |
+    %|                  |                 | 'jac_penalty':   |                  |
+    %|                  |                 | 0. Note: Highly  |                  |
+    %|                  |                 | experimental.    |                  |
+    %|                  |                 | Syntax may break |                  |
+    %|                  |                 | often.           |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| der_options      | OT_DICT         | Default options  | casadi::Function |
+    %|                  |                 | to be used to    | Internal         |
+    %|                  |                 | populate         |                  |
+    %|                  |                 | forward_options, |                  |
+    %|                  |                 | reverse_options, |                  |
+    %|                  |                 | and              |                  |
+    %|                  |                 | jacobian_options |                  |
+    %|                  |                 | before those     |                  |
+    %|                  |                 | options are      |                  |
+    %|                  |                 | merged in.       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| derivative_of    | OT_FUNCTION     | The function is  | casadi::Function |
+    %|                  |                 | a derivative of  | Internal         |
+    %|                  |                 | another          |                  |
+    %|                  |                 | function. The    |                  |
+    %|                  |                 | type of          |                  |
+    %|                  |                 | derivative       |                  |
+    %|                  |                 | (directional     |                  |
+    %|                  |                 | derivative,      |                  |
+    %|                  |                 | Jacobian) is     |                  |
+    %|                  |                 | inferred from    |                  |
+    %|                  |                 | the function     |                  |
+    %|                  |                 | name.            |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| detect_simple_bo | OT_BOOL         | Automatically    | casadi::Nlpsol   |
+    %| unds             |                 | detect simple    |                  |
+    %|                  |                 | bounds (lbx/ubx) |                  |
+    %|                  |                 | (default false). |                  |
+    %|                  |                 | This is          |                  |
+    %|                  |                 | hopefully        |                  |
+    %|                  |                 | beneficial to    |                  |
+    %|                  |                 | speed and        |                  |
+    %|                  |                 | robustness but   |                  |
+    %|                  |                 | may also have    |                  |
+    %|                  |                 | adverse affects: |                  |
+    %|                  |                 | 1) Subtleties in |                  |
+    %|                  |                 | heuristics and   |                  |
+    %|                  |                 | stopping         |                  |
+    %|                  |                 | criteria may     |                  |
+    %|                  |                 | change the       |                  |
+    %|                  |                 | solution, 2)     |                  |
+    %|                  |                 | IPOPT may lie    |                  |
+    %|                  |                 | about            |                  |
+    %|                  |                 | multipliers of   |                  |
+    %|                  |                 | simple equality  |                  |
+    %|                  |                 | bounds unless 'f |                  |
+    %|                  |                 | ixed_variable_tr |                  |
+    %|                  |                 | eatment' is set  |                  |
+    %|                  |                 | to               |                  |
+    %|                  |                 | 'relax_bounds'.  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| detect_simple_bo | OT_BOOLVECTOR   | For internal use | casadi::Nlpsol   |
+    %| unds_is_simple   |                 | only.            |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| detect_simple_bo | OT_FUNCTION     | For internal use | casadi::Nlpsol   |
+    %| unds_parts       |                 | only.            |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| detect_simple_bo | OT_INTVECTOR    | For internal use | casadi::Nlpsol   |
+    %| unds_target_x    |                 | only.            |                  |
     %+------------------+-----------------+------------------+------------------+
     %| discrete         | OT_BOOLVECTOR   | Indicates which  | casadi::Nlpsol   |
     %|                  |                 | of the variables |                  |
@@ -99,12 +365,123 @@ function varargout = nlpsol(varargin)
     %|                  |                 | i.e. integer-    |                  |
     %|                  |                 | valued           |                  |
     %+------------------+-----------------+------------------+------------------+
-    %| error_on_fail    | OT_BOOL         | When the         | casadi::Nlpsol   |
-    %|                  |                 | numerical        |                  |
-    %|                  |                 | process returns  |                  |
-    %|                  |                 | unsuccessfully,  |                  |
-    %|                  |                 | raise an error   |                  |
-    %|                  |                 | (default false). |                  |
+    %| dump             | OT_BOOL         | Dump function to | casadi::Function |
+    %|                  |                 | file upon first  | Internal         |
+    %|                  |                 | evaluation.      |                  |
+    %|                  |                 | [false]          |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| dump_dir         | OT_STRING       | Directory to     | casadi::Function |
+    %|                  |                 | dump             | Internal         |
+    %|                  |                 | inputs/outputs   |                  |
+    %|                  |                 | and traces to.   |                  |
+    %|                  |                 | Make sure the    |                  |
+    %|                  |                 | directory exists |                  |
+    %|                  |                 | [.]              |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| dump_format      | OT_STRING       | Choose file      | casadi::Function |
+    %|                  |                 | format to dump   | Internal         |
+    %|                  |                 | matrices. See    |                  |
+    %|                  |                 | DM.from_file     |                  |
+    %|                  |                 | [mtx]            |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| dump_in          | OT_BOOL         | Dump numerical   | casadi::Function |
+    %|                  |                 | values of inputs | Internal         |
+    %|                  |                 | to file          |                  |
+    %|                  |                 | (readable with   |                  |
+    %|                  |                 | DM.from_file)    |                  |
+    %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| dump_out         | OT_BOOL         | Dump numerical   | casadi::Function |
+    %|                  |                 | values of        | Internal         |
+    %|                  |                 | outputs to file  |                  |
+    %|                  |                 | (readable with   |                  |
+    %|                  |                 | DM.from_file)    |                  |
+    %|                  |                 | [default: false] |                  |
+    %|                  |                 | A counter is     |                  |
+    %|                  |                 | used to generate |                  |
+    %|                  |                 | unique names.    |                  |
+    %|                  |                 | The counter may  |                  |
+    %|                  |                 | be reset using r |                  |
+    %|                  |                 | eset_dump_count. |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| enable_fd        | OT_BOOL         | Enable           | casadi::Function |
+    %|                  |                 | derivative       | Internal         |
+    %|                  |                 | calculation by   |                  |
+    %|                  |                 | finite           |                  |
+    %|                  |                 | differencing.    |                  |
+    %|                  |                 | [default:        |                  |
+    %|                  |                 | false]]          |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| enable_forward   | OT_BOOL         | Enable           | casadi::Function |
+    %|                  |                 | derivative       | Internal         |
+    %|                  |                 | calculation      |                  |
+    %|                  |                 | using generated  |                  |
+    %|                  |                 | functions for    |                  |
+    %|                  |                 | Jacobian-times-  |                  |
+    %|                  |                 | vector products  |                  |
+    %|                  |                 | - typically      |                  |
+    %|                  |                 | using forward    |                  |
+    %|                  |                 | mode AD - if     |                  |
+    %|                  |                 | available.       |                  |
+    %|                  |                 | [default: true]  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| enable_jacobian  | OT_BOOL         | Enable           | casadi::Function |
+    %|                  |                 | derivative       | Internal         |
+    %|                  |                 | calculation      |                  |
+    %|                  |                 | using generated  |                  |
+    %|                  |                 | functions for    |                  |
+    %|                  |                 | Jacobians of all |                  |
+    %|                  |                 | differentiable   |                  |
+    %|                  |                 | outputs with     |                  |
+    %|                  |                 | respect to all   |                  |
+    %|                  |                 | differentiable   |                  |
+    %|                  |                 | inputs - if      |                  |
+    %|                  |                 | available.       |                  |
+    %|                  |                 | [default: true]  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| enable_reverse   | OT_BOOL         | Enable           | casadi::Function |
+    %|                  |                 | derivative       | Internal         |
+    %|                  |                 | calculation      |                  |
+    %|                  |                 | using generated  |                  |
+    %|                  |                 | functions for    |                  |
+    %|                  |                 | transposed       |                  |
+    %|                  |                 | Jacobian-times-  |                  |
+    %|                  |                 | vector products  |                  |
+    %|                  |                 | - typically      |                  |
+    %|                  |                 | using reverse    |                  |
+    %|                  |                 | mode AD - if     |                  |
+    %|                  |                 | available.       |                  |
+    %|                  |                 | [default: true]  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| equality         | OT_BOOLVECTOR   | Indicate an      | casadi::Nlpsol   |
+    %|                  |                 | upfront hint     |                  |
+    %|                  |                 | which of the     |                  |
+    %|                  |                 | constraints are  |                  |
+    %|                  |                 | equalities. Some |                  |
+    %|                  |                 | solvers may be   |                  |
+    %|                  |                 | able to exploit  |                  |
+    %|                  |                 | this knowledge.  |                  |
+    %|                  |                 | When true, the   |                  |
+    %|                  |                 | corresponding    |                  |
+    %|                  |                 | lower and upper  |                  |
+    %|                  |                 | bounds are       |                  |
+    %|                  |                 | assumed equal.   |                  |
+    %|                  |                 | When false, the  |                  |
+    %|                  |                 | corresponding    |                  |
+    %|                  |                 | bounds may be    |                  |
+    %|                  |                 | equal or         |                  |
+    %|                  |                 | different.       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| error_on_fail    | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when function    | ction            |
+    %|                  |                 | evaluation fails |                  |
+    %|                  |                 | (default true).  |                  |
     %+------------------+-----------------+------------------+------------------+
     %| eval_errors_fata | OT_BOOL         | When errors      | casadi::Nlpsol   |
     %| l                |                 | occur during     |                  |
@@ -116,12 +493,64 @@ function varargout = nlpsol(varargin)
     %|                  |                 | SX expressions   | nction           |
     %|                  |                 | in problem       |                  |
     %|                  |                 | formulation      |                  |
-    %|                  |                 | [false]          |                  |
+    %|                  |                 | [false] This     |                  |
+    %|                  |                 | happens before   |                  |
+    %|                  |                 | creating         |                  |
+    %|                  |                 | derivatives      |                  |
+    %|                  |                 | unless indicated |                  |
+    %|                  |                 | by               |                  |
+    %|                  |                 | postpone_expand  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| external_transfo | OT_VECTORVECTOR | List of external | casadi::Function |
+    %| rm               |                 | _transform       | Internal         |
+    %|                  |                 | instruction      |                  |
+    %|                  |                 | arguments.       |                  |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| fd_method        | OT_STRING       | Method for       | casadi::Function |
+    %|                  |                 | finite           | Internal         |
+    %|                  |                 | differencing     |                  |
+    %|                  |                 | [default         |                  |
+    %|                  |                 | 'central']       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| fd_options       | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to the    | Internal         |
+    %|                  |                 | finite           |                  |
+    %|                  |                 | difference       |                  |
+    %|                  |                 | instance         |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| forward_options  | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to a      | Internal         |
+    %|                  |                 | forward mode     |                  |
+    %|                  |                 | constructor      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| gather_stats     | OT_BOOL         | Deprecated       | casadi::Function |
+    %|                  |                 | option           | Internal         |
+    %|                  |                 | (ignored):       |                  |
+    %|                  |                 | Statistics are   |                  |
+    %|                  |                 | now always       |                  |
+    %|                  |                 | collected.       |                  |
     %+------------------+-----------------+------------------+------------------+
     %| ignore_check_vec | OT_BOOL         | If set to true,  | casadi::Nlpsol   |
     %|                  |                 | the input shape  |                  |
     %|                  |                 | of F will not be |                  |
     %|                  |                 | checked.         |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| inputs_check     | OT_BOOL         | Throw exceptions | casadi::Function |
+    %|                  |                 | when the         | Internal         |
+    %|                  |                 | numerical values |                  |
+    %|                  |                 | of the inputs    |                  |
+    %|                  |                 | don't make sense |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| is_diff_in       | OT_BOOLVECTOR   | Indicate for     | casadi::Function |
+    %|                  |                 | each input if it | Internal         |
+    %|                  |                 | should be        |                  |
+    %|                  |                 | differentiable.  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| is_diff_out      | OT_BOOLVECTOR   | Indicate for     | casadi::Function |
+    %|                  |                 | each output if   | Internal         |
+    %|                  |                 | it should be     |                  |
+    %|                  |                 | differentiable.  |                  |
     %+------------------+-----------------+------------------+------------------+
     %| iteration_callba | OT_FUNCTION     | A function that  | casadi::Nlpsol   |
     %| ck               |                 | will be called   |                  |
@@ -130,7 +559,7 @@ function varargout = nlpsol(varargin)
     %|                  |                 | the solver as    |                  |
     %|                  |                 | input. Check     |                  |
     %|                  |                 | documentation of |                  |
-    %|                  |                 | Callback .       |                  |
+    %|                  |                 | Callback.        |                  |
     %+------------------+-----------------+------------------+------------------+
     %| iteration_callba | OT_BOOL         | If set to true,  | casadi::Nlpsol   |
     %| ck_ignore_errors |                 | errors thrown by |                  |
@@ -143,6 +572,108 @@ function varargout = nlpsol(varargin)
     %|                  |                 | function every   |                  |
     %|                  |                 | few iterations.  |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| jac_penalty      | OT_DOUBLE       | When requested   | casadi::Function |
+    %|                  |                 | for a number of  | Internal         |
+    %|                  |                 | forward/reverse  |                  |
+    %|                  |                 | directions, it   |                  |
+    %|                  |                 | may be cheaper   |                  |
+    %|                  |                 | to compute first |                  |
+    %|                  |                 | the full         |                  |
+    %|                  |                 | jacobian and     |                  |
+    %|                  |                 | then multiply    |                  |
+    %|                  |                 | with seeds,      |                  |
+    %|                  |                 | rather than      |                  |
+    %|                  |                 | obtain the       |                  |
+    %|                  |                 | requested        |                  |
+    %|                  |                 | directions in a  |                  |
+    %|                  |                 | straightforward  |                  |
+    %|                  |                 | manner. Casadi   |                  |
+    %|                  |                 | uses a heuristic |                  |
+    %|                  |                 | to decide which  |                  |
+    %|                  |                 | is cheaper. A    |                  |
+    %|                  |                 | high value of    |                  |
+    %|                  |                 | 'jac_penalty'    |                  |
+    %|                  |                 | makes it less    |                  |
+    %|                  |                 | likely for the   |                  |
+    %|                  |                 | heurstic to      |                  |
+    %|                  |                 | chose the full   |                  |
+    %|                  |                 | Jacobian         |                  |
+    %|                  |                 | strategy. The    |                  |
+    %|                  |                 | special value -1 |                  |
+    %|                  |                 | indicates never  |                  |
+    %|                  |                 | to use the full  |                  |
+    %|                  |                 | Jacobian         |                  |
+    %|                  |                 | strategy         |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jacobian_options | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to a      | Internal         |
+    %|                  |                 | Jacobian         |                  |
+    %|                  |                 | constructor      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit              | OT_BOOL         | Use just-in-time | casadi::Function |
+    %|                  |                 | compiler to      | Internal         |
+    %|                  |                 | speed up the     |                  |
+    %|                  |                 | evaluation       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit_cleanup      | OT_BOOL         | Cleanup up the   | casadi::Function |
+    %|                  |                 | temporary source | Internal         |
+    %|                  |                 | file that jit    |                  |
+    %|                  |                 | creates.         |                  |
+    %|                  |                 | Default: true    |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit_name         | OT_STRING       | The file name    | casadi::Function |
+    %|                  |                 | used to write    | Internal         |
+    %|                  |                 | out code. The    |                  |
+    %|                  |                 | actual file      |                  |
+    %|                  |                 | names used       |                  |
+    %|                  |                 | depend on 'jit_t |                  |
+    %|                  |                 | emp_suffix' and  |                  |
+    %|                  |                 | include          |                  |
+    %|                  |                 | extensions.      |                  |
+    %|                  |                 | Default:         |                  |
+    %|                  |                 | 'jit_tmp'        |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit_options      | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to the    | Internal         |
+    %|                  |                 | jit compiler.    |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit_serialize    | OT_STRING       | Specify          | casadi::Function |
+    %|                  |                 | behaviour when   | Internal         |
+    %|                  |                 | serializing a    |                  |
+    %|                  |                 | jitted function: |                  |
+    %|                  |                 | SOURCE|link|embe |                  |
+    %|                  |                 | d.               |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| jit_temp_suffix  | OT_BOOL         | Use a temporary  | casadi::Function |
+    %|                  |                 | (seemingly       | Internal         |
+    %|                  |                 | random) filename |                  |
+    %|                  |                 | suffix for       |                  |
+    %|                  |                 | generated code   |                  |
+    %|                  |                 | and libraries.   |                  |
+    %|                  |                 | This is desired  |                  |
+    %|                  |                 | for thread-      |                  |
+    %|                  |                 | safety. This     |                  |
+    %|                  |                 | behaviour may    |                  |
+    %|                  |                 | defeat caching   |                  |
+    %|                  |                 | compiler         |                  |
+    %|                  |                 | wrappers.        |                  |
+    %|                  |                 | Default: true    |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| max_io           | OT_INT          | Acceptable       | casadi::Function |
+    %|                  |                 | number of inputs | Internal         |
+    %|                  |                 | and outputs.     |                  |
+    %|                  |                 | Warn if          |                  |
+    %|                  |                 | exceeded.        |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| max_num_dir      | OT_INT          | Specify the      | casadi::Function |
+    %|                  |                 | maximum number   | Internal         |
+    %|                  |                 | of directions    |                  |
+    %|                  |                 | for derivative   |                  |
+    %|                  |                 | functions.       |                  |
+    %|                  |                 | Overrules the    |                  |
+    %|                  |                 | builtin optimize |                  |
+    %|                  |                 | d_num_dir.       |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| min_lam          | OT_DOUBLE       | Minimum allowed  | casadi::Nlpsol   |
     %|                  |                 | multiplier value |                  |
     %+------------------+-----------------+------------------+------------------+
@@ -150,6 +681,9 @@ function varargout = nlpsol(varargin)
     %|                  |                 | problem          | nction           |
     %|                  |                 | functions to be  |                  |
     %|                  |                 | monitored        |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| never_inline     | OT_BOOL         | Forbid inlining. | casadi::Function |
+    %|                  |                 |                  | Internal         |
     %+------------------+-----------------+------------------+------------------+
     %| no_nlp_grad      | OT_BOOL         | Prevent the      | casadi::Nlpsol   |
     %|                  |                 | creation of the  |                  |
@@ -159,6 +693,77 @@ function varargout = nlpsol(varargin)
     %| oracle_options   | OT_DICT         | Options to be    | casadi::Nlpsol   |
     %|                  |                 | passed to the    |                  |
     %|                  |                 | oracle function  |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| post_expand      | OT_BOOL         | After            | casadi::Function |
+    %|                  |                 | construction,    | Internal         |
+    %|                  |                 | expand this      |                  |
+    %|                  |                 | Function.        |                  |
+    %|                  |                 | Default: False   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| post_expand_opti | OT_DICT         | Options to be    | casadi::Function |
+    %| ons              |                 | passed to post-  | Internal         |
+    %|                  |                 | construction     |                  |
+    %|                  |                 | expansion.       |                  |
+    %|                  |                 | Default: empty   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| postpone_expand  | OT_BOOL         | When expand is   | casadi::OracleFu |
+    %|                  |                 | active, postpone | nction           |
+    %|                  |                 | it until after   |                  |
+    %|                  |                 | creation of      |                  |
+    %|                  |                 | derivatives.     |                  |
+    %|                  |                 | Default: False   |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_canonical  | OT_BOOL         | When printing    | casadi::Function |
+    %|                  |                 | numerical        | Internal         |
+    %|                  |                 | matrices, use a  |                  |
+    %|                  |                 | format that is   |                  |
+    %|                  |                 | exact and        |                  |
+    %|                  |                 | reproducible in  |                  |
+    %|                  |                 | generated C      |                  |
+    %|                  |                 | code.            |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_in         | OT_BOOL         | Print numerical  | casadi::Function |
+    %|                  |                 | values of inputs | Internal         |
+    %|                  |                 | [default: false] |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_out        | OT_BOOL         | Print numerical  | casadi::Function |
+    %|                  |                 | values of        | Internal         |
+    %|                  |                 | outputs          |                  |
+    %|                  |                 | [default: false] |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| print_time       | OT_BOOL         | print            | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
+    %|                  |                 | about execution  |                  |
+    %|                  |                 | time. Implies    |                  |
+    %|                  |                 | record_time.     |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| record_time      | OT_BOOL         | record           | casadi::ProtoFun |
+    %|                  |                 | information      | ction            |
+    %|                  |                 | about execution  |                  |
+    %|                  |                 | time, for        |                  |
+    %|                  |                 | retrieval with   |                  |
+    %|                  |                 | stats().         |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| regularity_check | OT_BOOL         | Throw exceptions | casadi::ProtoFun |
+    %|                  |                 | when NaN or Inf  | ction            |
+    %|                  |                 | appears during   |                  |
+    %|                  |                 | evaluation       |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| reverse_options  | OT_DICT         | Options to be    | casadi::Function |
+    %|                  |                 | passed to a      | Internal         |
+    %|                  |                 | reverse mode     |                  |
+    %|                  |                 | constructor      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| sens_force_equal | OT_BOOL         | Treat            | casadi::Nlpsol   |
+    %| ity              |                 | constraints with |                  |
+    %|                  |                 | equal bounds as  |                  |
+    %|                  |                 | active in        |                  |
+    %|                  |                 | parametric       |                  |
+    %|                  |                 | sensitivities,   |                  |
+    %|                  |                 | regardless of    |                  |
+    %|                  |                 | the multiplier,  |                  |
+    %|                  |                 | see issue #2545  |                  |
+    %|                  |                 | [false].         |                  |
     %+------------------+-----------------+------------------+------------------+
     %| sens_linsol      | OT_STRING       | Linear solver    | casadi::Nlpsol   |
     %|                  |                 | used for         |                  |
@@ -187,6 +792,18 @@ function varargout = nlpsol(varargin)
     %|                  |                 | Nested           |                  |
     %|                  |                 | dictionary.      |                  |
     %+------------------+-----------------+------------------+------------------+
+    %| user_data        | OT_VOIDPTR      | A user-defined   | casadi::Function |
+    %|                  |                 | field that can   | Internal         |
+    %|                  |                 | be used to       |                  |
+    %|                  |                 | identify the     |                  |
+    %|                  |                 | function or pass |                  |
+    %|                  |                 | additional       |                  |
+    %|                  |                 | information      |                  |
+    %+------------------+-----------------+------------------+------------------+
+    %| verbose          | OT_BOOL         | Verbose          | casadi::ProtoFun |
+    %|                  |                 | evaluation  for  | ction            |
+    %|                  |                 | debugging        |                  |
+    %+------------------+-----------------+------------------+------------------+
     %| verbose_init     | OT_BOOL         | Print out timing | casadi::Nlpsol   |
     %|                  |                 | information      |                  |
     %|                  |                 | about the        |                  |
@@ -205,9 +822,10 @@ function varargout = nlpsol(varargin)
     %+---------------+--------+-------------------------------------------------+
     %|   Full name   | Short  |                   Description                   |
     %+===============+========+=================================================+
-    %| NLPSOL_X0     | x0     | Decision variables, initial guess (nx x 1)      |
+    %| NLPSOL_X0     | x0     | Decision variables, initial guess (nx x 1),     |
+    %|               |        | default 0.                                      |
     %+---------------+--------+-------------------------------------------------+
-    %| NLPSOL_P      | p      | Value of fixed parameters (np x 1)              |
+    %| NLPSOL_P      | p      | Value of fixed parameters (np x 1), default 0.  |
     %+---------------+--------+-------------------------------------------------+
     %| NLPSOL_LBX    | lbx    | Decision variables lower bound (nx x 1),        |
     %|               |        | default -inf.                                   |
@@ -220,10 +838,10 @@ function varargout = nlpsol(varargin)
     %| NLPSOL_UBG    | ubg    | Constraints upper bound (ng x 1), default +inf. |
     %+---------------+--------+-------------------------------------------------+
     %| NLPSOL_LAM_X0 | lam_x0 | Lagrange multipliers for bounds on X, initial   |
-    %|               |        | guess (nx x 1)                                  |
+    %|               |        | guess (nx x 1), default 0.                      |
     %+---------------+--------+-------------------------------------------------+
     %| NLPSOL_LAM_G0 | lam_g0 | Lagrange multipliers for bounds on G, initial   |
-    %|               |        | guess (ng x 1)                                  |
+    %|               |        | guess (ng x 1), default 0.                      |
     %+---------------+--------+-------------------------------------------------+
     %
     %>Output scheme: casadi::NlpsolOutput (NLPSOL_NUM_OUT = 6)
@@ -241,33 +859,41 @@ function varargout = nlpsol(varargin)
     %|              |       | x 1)                                              |
     %+--------------+-------+---------------------------------------------------+
     %| NLPSOL_LAM_X | lam_x | Lagrange multipliers for bounds on X at the       |
-    %|              |       | solution (nx x 1)                                 |
+    %|              |       | solution (nx x 1); negative for an active lower   |
+    %|              |       | bound, positive for an active upper bound         |
     %+--------------+-------+---------------------------------------------------+
     %| NLPSOL_LAM_G | lam_g | Lagrange multipliers for bounds on G at the       |
-    %|              |       | solution (ng x 1)                                 |
+    %|              |       | solution (ng x 1); same sign convention.          |
     %+--------------+-------+---------------------------------------------------+
-    %| NLPSOL_LAM_P | lam_p | Lagrange multipliers for bounds on P at the       |
-    %|              |       | solution (np x 1)                                 |
+    %| NLPSOL_LAM_P | lam_p | Lagrange multipliers for p == P at the solution   |
+    %|              |       | (np x 1): minus the gradient of the optimal cost  |
+    %|              |       | with respect to p                                 |
     %+--------------+-------+---------------------------------------------------+
     %
     %List of plugins
-    %===============
-    %
-    %
-    %
-    %- AmplInterface
+    %- ampl
     %
     %- blocksqp
     %
     %- bonmin
     %
+    %- ccopt
+    %
+    %- fatrop
+    %
     %- ipopt
     %
     %- knitro
     %
+    %- madnlp
+    %
     %- snopt
     %
+    %- uno
+    %
     %- worhp
+    %
+    %- feasiblesqpmethod
     %
     %- qrsqp
     %
@@ -276,18 +902,26 @@ function varargout = nlpsol(varargin)
     %- sqpmethod
     %
     %Note: some of the plugins in this list might not be available on your
-    %system. Also, there might be extra plugins available to you that are not
+    %system.  Also, there might be extra plugins available to you that are not
     %listed here. You can obtain their documentation with
-    %Nlpsol.doc("myextraplugin")
+    %``Nlpsol.doc("myextraplugin")``
     %
     %
     %
     %--------------------------------------------------------------------------------
     %
-    %AmplInterface
-    %-------------
+    %ampl
+    %----
     %
     %
+    %
+    %Interface to AMPL
+    %
+    %
+    %
+    %Authors: Joel Andersson
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22b
     %
     %>List of available options
     %
@@ -296,8 +930,6 @@ function varargout = nlpsol(varargin)
     %+========+===========+====================+
     %| solver | OT_STRING | AMPL solver binary |
     %+--------+-----------+--------------------+
-    %
-    %--------------------------------------------------------------------------------
     %
     %
     %
@@ -310,7 +942,11 @@ function varargout = nlpsol(varargin)
     %
     %This is a modified version of blockSQP by Janka et al.
     %
-    %Dennis Janka, Joel Andersson
+    %
+    %
+    %Authors: Dennis Janka, Joel Andersson
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_224
     %
     %>List of available options
     %
@@ -476,8 +1112,6 @@ function varargout = nlpsol(varargin)
     %|                            |           | parameter                       |
     %+----------------------------+-----------+---------------------------------+
     %
-    %--------------------------------------------------------------------------------
-    %
     %
     %
     %--------------------------------------------------------------------------------
@@ -493,8 +1127,9 @@ function varargout = nlpsol(varargin)
     %output(NLPSOL_X). Indeed if bounds on X or constraints are unmet, they will
     %differ.
     %
-    %For a good tutorial on BONMIN,
-    %seehttp://drops.dagstuhl.de/volltexte/2009/2089/pdf/09061.WaechterAndreas.Paper.2089.pdf
+    %For a good tutorial on BONMIN, see
+    %https://drops.dagstuhl.de/storage/16dagstuhl-seminar-proceedings/dsp-
+    %vol09061/DagSemProc.09061.16/DagSemProc.09061.16.pdf
     %
     %A good resource about the algorithms in BONMIN is: Wachter and L. T.
     %Biegler, On the Implementation of an Interior-Point Filter Line-Search
@@ -502,9 +1137,14 @@ function varargout = nlpsol(varargin)
     %106(1), pp. 25-57, 2006 (As Research Report RC 23149, IBM T. J. Watson
     %Research Center, Yorktown, USA
     %
-    %Caveats: with default options, multipliers for the decision variables are
-    %wrong for equality constraints. Change the 'fixed_variable_treatment' to
-    %'make_constraint' or 'relax_bounds' to obtain correct results.
+    %Caveats:
+    %
+    %- with default options, multipliers for the decision variables are wrong for
+    %equality constraints. Change the 'fixed_variable_treatment' to
+    %'make_constraint' or 'relax_bounds' to obtain correct results.  Extra doc:
+    %https://github.com/casadi/casadi/wiki/L_223
+    %
+    %
     %
     %>List of available options
     %
@@ -604,7 +1244,119 @@ function varargout = nlpsol(varargin)
     %|                         |                       | to BONMIN              |
     %+-------------------------+-----------------------+------------------------+
     %
+    %
+    %
     %--------------------------------------------------------------------------------
+    %
+    %ccopt
+    %-----
+    %
+    %
+    %
+    %>List of available options
+    %
+    %+--------------------+--------------------+--------------------------------+
+    %|         Id         |        Type        |          Description           |
+    %+====================+====================+================================+
+    %| cc_pairs           | OT_INTVECTORVECTOR | List of complementary          |
+    %|                    |                    | constraints on simple bounds.  |
+    %|                    |                    | Pair (i, j) encodes            |
+    %|                    |                    | complementarity between the    |
+    %|                    |                    | bounds on variable i and       |
+    %|                    |                    | variable j.                    |
+    %+--------------------+--------------------+--------------------------------+
+    %| cc_types           | OT_INTVECTOR       | Type of cc pairs (default: 0). |
+    %+--------------------+--------------------+--------------------------------+
+    %| ccopt              | OT_DICT            | Options to be passed to ccopt  |
+    %|                    |                    | relaxation algorithm           |
+    %+--------------------+--------------------+--------------------------------+
+    %| convexify_margin   | OT_DOUBLE          | When using a convexification   |
+    %|                    |                    | strategy, make sure that the   |
+    %|                    |                    | smallest eigenvalue is at      |
+    %|                    |                    | least this (default: 1e-7).    |
+    %+--------------------+--------------------+--------------------------------+
+    %| convexify_strategy | OT_STRING          | NONE|regularize|eigen-         |
+    %|                    |                    | reflect|eigen-clip. Strategy   |
+    %|                    |                    | to convexify the Lagrange      |
+    %|                    |                    | Hessian before passing it to   |
+    %|                    |                    | the solver.                    |
+    %+--------------------+--------------------+--------------------------------+
+    %| madnlp             | OT_DICT            | Options to be passed to madnlp |
+    %+--------------------+--------------------+--------------------------------+
+    %
+    %
+    %
+    %--------------------------------------------------------------------------------
+    %
+    %fatrop
+    %------
+    %
+    %
+    %
+    %>List of available options
+    %
+    %+---------------------+--------------+-------------------------------------+
+    %|         Id          |     Type     |             Description             |
+    %+=====================+==============+=====================================+
+    %| N                   | OT_INT       | OCP horizon                         |
+    %+---------------------+--------------+-------------------------------------+
+    %| convexify_margin    | OT_DOUBLE    | When using a convexification        |
+    %|                     |              | strategy, make sure that the        |
+    %|                     |              | smallest eigenvalue is at least     |
+    %|                     |              | this (default: 1e-7).               |
+    %+---------------------+--------------+-------------------------------------+
+    %| convexify_strategy  | OT_STRING    | NONE|regularize|eigen-              |
+    %|                     |              | reflect|eigen-clip. Strategy to     |
+    %|                     |              | convexify the Lagrange Hessian      |
+    %|                     |              | before passing it to the solver.    |
+    %+---------------------+--------------+-------------------------------------+
+    %| debug               | OT_BOOL      | Produce debug information (default: |
+    %|                     |              | false)                              |
+    %+---------------------+--------------+-------------------------------------+
+    %| fatrop              | OT_DICT      | Options to be passed to fatrop      |
+    %+---------------------+--------------+-------------------------------------+
+    %| ng                  | OT_INTVECTOR | Number of non-dynamic constraints,  |
+    %|                     |              | length N+1                          |
+    %+---------------------+--------------+-------------------------------------+
+    %| nu                  | OT_INTVECTOR | Number of controls, length N+1      |
+    %+---------------------+--------------+-------------------------------------+
+    %| nx                  | OT_INTVECTOR | Number of states, length N+1        |
+    %+---------------------+--------------+-------------------------------------+
+    %| structure_detection | OT_STRING    | NONE | auto | manual                |
+    %+---------------------+--------------+-------------------------------------+
+    %
+    %Fatrop is a solver developed at KU Leuven by Lander Vanroye and Wilm Decre.
+    %The algorithm is based on IPOPT, but the linear algebra is much more
+    %efficient.
+    %
+    %With structure_detection = 'none' (default), it will behave as a general-
+    %purpose dense nonlinear program solver.
+    %
+    %With structure_detection = 'manual', you can specify a block structure.
+    %
+    %Let's say you perform multiply shooting with a system
+    %
+    %x_k+1 = A_k x_k + B_k u_k
+    %
+    %Suppose your constraint Jacobian looks like:
+    %
+    %::
+    %
+    %   nx0  nu0  nx1  nu1  nx2  nu2
+    %   -----------------------------
+    %  
+    %
+    %nx1 |A0 B0 I0 ng1 |C0 D0 nx2 | A1 B1 I1 ng2 | C1 D1 ng3 | C2 D2
+    %
+    %with n* capturing the number of states, inputs, and constraints in each
+    %block.
+    %
+    %You can then specify this structure with:
+    %
+    %N = 2 nx = [nx0 ,nx1, nx2] nu = [nu0, nu1, nu2] ng = [ng1, ng2, ng3]
+    %
+    %With structure_detection = 'auto', the block-defining parameters nx, nu, ng,
+    %and N are automatically detected from the sparsity pattern.
     %
     %
     %
@@ -621,8 +1373,9 @@ function varargout = nlpsol(varargin)
     %output(NLPSOL_X). Indeed if bounds on X or constraints are unmet, they will
     %differ.
     %
-    %For a good tutorial on IPOPT,
-    %seehttp://drops.dagstuhl.de/volltexte/2009/2089/pdf/09061.WaechterAndreas.Paper.2089.pdf
+    %For a good tutorial on IPOPT, see
+    %https://drops.dagstuhl.de/storage/16dagstuhl-seminar-proceedings/dsp-
+    %vol09061/DagSemProc.09061.16/DagSemProc.09061.16.pdf
     %
     %A good resource about the algorithms in IPOPT is: Wachter and L. T. Biegler,
     %On the Implementation of an Interior-Point Filter Line-Search Algorithm for
@@ -630,93 +1383,103 @@ function varargout = nlpsol(varargin)
     %25-57, 2006 (As Research Report RC 23149, IBM T. J. Watson Research Center,
     %Yorktown, USA
     %
-    %Caveats: with default options, multipliers for the decision variables are
-    %wrong for equality constraints. Change the 'fixed_variable_treatment' to
-    %'make_constraint' or 'relax_bounds' to obtain correct results.
+    %Caveats:
+    %
+    %- with default options, multipliers for the decision variables are wrong for
+    %equality constraints. Change the 'fixed_variable_treatment' to
+    %'make_constraint' or 'relax_bounds' to obtain correct results.  Extra doc:
+    %https://github.com/casadi/casadi/wiki/L_21y
+    %
+    %
     %
     %>List of available options
     %
-    %+--------------------------+-------------+---------------------------------+
-    %|            Id            |    Type     |           Description           |
-    %+==========================+=============+=================================+
-    %| clip_inactive_lam        | OT_BOOL     | Explicitly set Lagrange         |
-    %|                          |             | multipliers to 0 when bound is  |
-    %|                          |             | deemed inactive (default:       |
-    %|                          |             | false).                         |
-    %+--------------------------+-------------+---------------------------------+
-    %| con_integer_md           | OT_DICT     | Integer metadata (a dictionary  |
-    %|                          |             | with lists of integers) about   |
-    %|                          |             | constraints to be passed to     |
-    %|                          |             | IPOPT                           |
-    %+--------------------------+-------------+---------------------------------+
-    %| con_numeric_md           | OT_DICT     | Numeric metadata (a dictionary  |
-    %|                          |             | with lists of reals) about      |
-    %|                          |             | constraints to be passed to     |
-    %|                          |             | IPOPT                           |
-    %+--------------------------+-------------+---------------------------------+
-    %| con_string_md            | OT_DICT     | String metadata (a dictionary   |
-    %|                          |             | with lists of strings) about    |
-    %|                          |             | constraints to be passed to     |
-    %|                          |             | IPOPT                           |
-    %+--------------------------+-------------+---------------------------------+
-    %| convexify_margin         | OT_DOUBLE   | When using a convexification    |
-    %|                          |             | strategy, make sure that the    |
-    %|                          |             | smallest eigenvalue is at least |
-    %|                          |             | this (default: 1e-7).           |
-    %+--------------------------+-------------+---------------------------------+
-    %| convexify_strategy       | OT_STRING   | NONE|regularize|eigen-reflect   |
-    %|                          |             | |eigen-clip. Strategy to        |
-    %|                          |             | convexify the Lagrange Hessian  |
-    %|                          |             | before passing it to the        |
-    %|                          |             | solver.                         |
-    %+--------------------------+-------------+---------------------------------+
-    %| grad_f                   | OT_FUNCTION | Function for calculating the    |
-    %|                          |             | gradient of the objective       |
-    %|                          |             | (column, autogenerated by       |
-    %|                          |             | default)                        |
-    %+--------------------------+-------------+---------------------------------+
-    %| hess_lag                 | OT_FUNCTION | Function for calculating the    |
-    %|                          |             | Hessian of the Lagrangian       |
-    %|                          |             | (autogenerated by default)      |
-    %+--------------------------+-------------+---------------------------------+
-    %| inactive_lam_strategy    | OT_STRING   | Strategy to detect if a bound   |
-    %|                          |             | is inactive. RELTOL: use        |
-    %|                          |             | solver-defined constraint       |
-    %|                          |             | tolerance *                     |
-    %|                          |             | inactive_lam_value|abstol: use  |
-    %|                          |             | inactive_lam_value              |
-    %+--------------------------+-------------+---------------------------------+
-    %| inactive_lam_value       | OT_DOUBLE   | Value used in                   |
-    %|                          |             | inactive_lam_strategy (default: |
-    %|                          |             | 10).                            |
-    %+--------------------------+-------------+---------------------------------+
-    %| ipopt                    | OT_DICT     | Options to be passed to IPOPT   |
-    %+--------------------------+-------------+---------------------------------+
-    %| jac_g                    | OT_FUNCTION | Function for calculating the    |
-    %|                          |             | Jacobian of the constraints     |
-    %|                          |             | (autogenerated by default)      |
-    %+--------------------------+-------------+---------------------------------+
-    %| max_iter_eig             | OT_DOUBLE   | Maximum number of iterations to |
-    %|                          |             | compute an eigenvalue           |
-    %|                          |             | decomposition (default: 50).    |
-    %+--------------------------+-------------+---------------------------------+
-    %| pass_nonlinear_variables | OT_BOOL     | Pass list of variables entering |
-    %|                          |             | nonlinearly to IPOPT            |
-    %+--------------------------+-------------+---------------------------------+
-    %| var_integer_md           | OT_DICT     | Integer metadata (a dictionary  |
-    %|                          |             | with lists of integers) about   |
-    %|                          |             | variables to be passed to IPOPT |
-    %+--------------------------+-------------+---------------------------------+
-    %| var_numeric_md           | OT_DICT     | Numeric metadata (a dictionary  |
-    %|                          |             | with lists of reals) about      |
-    %|                          |             | variables to be passed to IPOPT |
-    %+--------------------------+-------------+---------------------------------+
-    %| var_string_md            | OT_DICT     | String metadata (a dictionary   |
-    %|                          |             | with lists of strings) about    |
-    %|                          |             | variables to be passed to IPOPT |
-    %+--------------------------+-------------+---------------------------------+
-    %
-    %--------------------------------------------------------------------------------
+    %+--------------------------+---------------+-------------------------------+
+    %|            Id            |     Type      |          Description          |
+    %+==========================+===============+===============================+
+    %| clip_inactive_lam        | OT_BOOL       | Explicitly set Lagrange       |
+    %|                          |               | multipliers to 0 when bound   |
+    %|                          |               | is deemed inactive (default:  |
+    %|                          |               | false).                       |
+    %+--------------------------+---------------+-------------------------------+
+    %| con_integer_md           | OT_DICT       | Integer metadata (a           |
+    %|                          |               | dictionary with lists of      |
+    %|                          |               | integers) about constraints   |
+    %|                          |               | to be passed to IPOPT         |
+    %+--------------------------+---------------+-------------------------------+
+    %| con_numeric_md           | OT_DICT       | Numeric metadata (a           |
+    %|                          |               | dictionary with lists of      |
+    %|                          |               | reals) about constraints to   |
+    %|                          |               | be passed to IPOPT            |
+    %+--------------------------+---------------+-------------------------------+
+    %| con_string_md            | OT_DICT       | String metadata (a dictionary |
+    %|                          |               | with lists of strings) about  |
+    %|                          |               | constraints to be passed to   |
+    %|                          |               | IPOPT                         |
+    %+--------------------------+---------------+-------------------------------+
+    %| convexify_margin         | OT_DOUBLE     | When using a convexification  |
+    %|                          |               | strategy, make sure that the  |
+    %|                          |               | smallest eigenvalue is at     |
+    %|                          |               | least this (default: 1e-7).   |
+    %+--------------------------+---------------+-------------------------------+
+    %| convexify_strategy       | OT_STRING     | NONE|regularize|eigen-        |
+    %|                          |               | reflect|eigen-clip. Strategy  |
+    %|                          |               | to convexify the Lagrange     |
+    %|                          |               | Hessian before passing it to  |
+    %|                          |               | the solver.                   |
+    %+--------------------------+---------------+-------------------------------+
+    %| grad_f                   | OT_FUNCTION   | Function for calculating the  |
+    %|                          |               | gradient of the objective     |
+    %|                          |               | (column, autogenerated by     |
+    %|                          |               | default)                      |
+    %+--------------------------+---------------+-------------------------------+
+    %| hess_lag                 | OT_FUNCTION   | Function for calculating the  |
+    %|                          |               | Hessian of the Lagrangian     |
+    %|                          |               | (autogenerated by default)    |
+    %+--------------------------+---------------+-------------------------------+
+    %| inactive_lam_strategy    | OT_STRING     | Strategy to detect if a bound |
+    %|                          |               | is inactive. RELTOL: use      |
+    %|                          |               | solver-defined constraint     |
+    %|                          |               | tolerance *                   |
+    %|                          |               | inactive_lam_value|abstol:    |
+    %|                          |               | use inactive_lam_value        |
+    %+--------------------------+---------------+-------------------------------+
+    %| inactive_lam_value       | OT_DOUBLE     | Value used in                 |
+    %|                          |               | inactive_lam_strategy         |
+    %|                          |               | (default: 10).                |
+    %+--------------------------+---------------+-------------------------------+
+    %| ipopt                    | OT_DICT       | Options to be passed to IPOPT |
+    %+--------------------------+---------------+-------------------------------+
+    %| jac_g                    | OT_FUNCTION   | Function for calculating the  |
+    %|                          |               | Jacobian of the constraints   |
+    %|                          |               | (autogenerated by default)    |
+    %+--------------------------+---------------+-------------------------------+
+    %| max_iter_eig             | OT_DOUBLE     | Maximum number of iterations  |
+    %|                          |               | to compute an eigenvalue      |
+    %|                          |               | decomposition (default: 50).  |
+    %+--------------------------+---------------+-------------------------------+
+    %| nonlinear_variables      | OT_BOOLVECTOR | Which decision variables      |
+    %|                          |               | enter nonlinearly? (detected  |
+    %|                          |               | automatically by default)     |
+    %+--------------------------+---------------+-------------------------------+
+    %| pass_nonlinear_variables | OT_BOOL       | Pass list of variables        |
+    %|                          |               | entering nonlinearly to IPOPT |
+    %+--------------------------+---------------+-------------------------------+
+    %| var_integer_md           | OT_DICT       | Integer metadata (a           |
+    %|                          |               | dictionary with lists of      |
+    %|                          |               | integers) about variables to  |
+    %|                          |               | be passed to IPOPT            |
+    %+--------------------------+---------------+-------------------------------+
+    %| var_numeric_md           | OT_DICT       | Numeric metadata (a           |
+    %|                          |               | dictionary with lists of      |
+    %|                          |               | reals) about variables to be  |
+    %|                          |               | passed to IPOPT               |
+    %+--------------------------+---------------+-------------------------------+
+    %| var_string_md            | OT_DICT       | String metadata (a dictionary |
+    %|                          |               | with lists of strings) about  |
+    %|                          |               | variables to be passed to     |
+    %|                          |               | IPOPT                         |
+    %+--------------------------+---------------+-------------------------------+
     %
     %
     %
@@ -728,6 +1491,8 @@ function varargout = nlpsol(varargin)
     %
     %
     %KNITRO interface
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22c
     %
     %>List of available options
     %
@@ -750,8 +1515,35 @@ function varargout = nlpsol(varargin)
     %| knitro                   | OT_DICT            | Options to be passed to  |
     %|                          |                    | KNITRO                   |
     %+--------------------------+--------------------+--------------------------+
+    %| options_file             | OT_STRING          | Read options from file   |
+    %|                          |                    | (solver specific)        |
+    %+--------------------------+--------------------+--------------------------+
+    %
+    %
     %
     %--------------------------------------------------------------------------------
+    %
+    %madnlp
+    %------
+    %
+    %
+    %
+    %>List of available options
+    %
+    %+--------------------+-----------+-----------------------------------------+
+    %|         Id         |   Type    |               Description               |
+    %+====================+===========+=========================================+
+    %| convexify_margin   | OT_DOUBLE | When using a convexification strategy,  |
+    %|                    |           | make sure that the smallest eigenvalue  |
+    %|                    |           | is at least this (default: 1e-7).       |
+    %+--------------------+-----------+-----------------------------------------+
+    %| convexify_strategy | OT_STRING | NONE|regularize|eigen-reflect|eigen-    |
+    %|                    |           | clip. Strategy to convexify the         |
+    %|                    |           | Lagrange Hessian before passing it to   |
+    %|                    |           | the solver.                             |
+    %+--------------------+-----------+-----------------------------------------+
+    %| madnlp             | OT_DICT   | Options to be passed to madnlp          |
+    %+--------------------+-----------+-----------------------------------------+
     %
     %
     %
@@ -764,6 +1556,8 @@ function varargout = nlpsol(varargin)
     %
     %SNOPT interface
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22m
+    %
     %>List of available options
     %
     %+-------+-----------+---------------------------------------------+
@@ -774,7 +1568,26 @@ function varargout = nlpsol(varargin)
     %| start | OT_STRING | Warm-start options for Worhp: cold|warm|hot |
     %+-------+-----------+---------------------------------------------+
     %
+    %
+    %
     %--------------------------------------------------------------------------------
+    %
+    %uno
+    %---
+    %
+    %
+    %
+    %David Kiessling Uno interface
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_2j2
+    %
+    %>List of available options
+    %
+    %+-----+---------+-----------------------------+
+    %| Id  |  Type   |         Description         |
+    %+=====+=========+=============================+
+    %| uno | OT_DICT | Options to be passed to UNO |
+    %+-----+---------+-----------------------------+
     %
     %
     %
@@ -797,7 +1610,182 @@ function varargout = nlpsol(varargin)
     %| worhp | OT_DICT | Options to be passed to WORHP |
     %+-------+---------+-------------------------------+
     %
+    %
+    %
     %--------------------------------------------------------------------------------
+    %
+    %feasiblesqpmethod
+    %-----------------
+    %
+    %
+    %
+    %A textbook FeasibleSQPMethod
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_241
+    %
+    %>List of available options
+    %
+    %+----------------------------+-----------------+---------------------------+
+    %|             Id             |      Type       |        Description        |
+    %+============================+=================+===========================+
+    %| anderson_memory            | OT_INT          | Anderson memory. If       |
+    %|                            |                 | Anderson is used default  |
+    %|                            |                 | is 1, else default is 0.  |
+    %+----------------------------+-----------------+---------------------------+
+    %| contraction_acceptance_val | OT_DOUBLE       | If the empirical          |
+    %| ue                         |                 | contraction rate in the   |
+    %|                            |                 | feasibility iterations is |
+    %|                            |                 | above this value in the   |
+    %|                            |                 | heuristics the iterations |
+    %|                            |                 | are aborted.              |
+    %+----------------------------+-----------------+---------------------------+
+    %| convexify_margin           | OT_DOUBLE       | When using a              |
+    %|                            |                 | convexification strategy, |
+    %|                            |                 | make sure that the        |
+    %|                            |                 | smallest eigenvalue4 is   |
+    %|                            |                 | at least this (default:   |
+    %|                            |                 | 1e-7).                    |
+    %+----------------------------+-----------------+---------------------------+
+    %| convexify_strategy         | OT_STRING       | NONE|regularize|eigen-    |
+    %|                            |                 | reflect|eigen-clip.       |
+    %|                            |                 | Strategy to convexify the |
+    %|                            |                 | Lagrange Hessian before   |
+    %|                            |                 | passing it to the solver. |
+    %+----------------------------+-----------------+---------------------------+
+    %| f                          | OT_FUNCTION     | Function for calculating  |
+    %|                            |                 | the objective function    |
+    %|                            |                 | (autogenerated by         |
+    %|                            |                 | default)                  |
+    %+----------------------------+-----------------+---------------------------+
+    %| feas_tol                   | OT_DOUBLE       | Feasibility tolerance.    |
+    %|                            |                 | Below this tolerance an   |
+    %|                            |                 | iterate is considered to  |
+    %|                            |                 | be feasible.              |
+    %+----------------------------+-----------------+---------------------------+
+    %| g                          | OT_FUNCTION     | Function for calculating  |
+    %|                            |                 | the constraints           |
+    %|                            |                 | (autogenerated by         |
+    %|                            |                 | default)                  |
+    %+----------------------------+-----------------+---------------------------+
+    %| grad_f                     | OT_FUNCTION     | Function for calculating  |
+    %|                            |                 | the gradient of the       |
+    %|                            |                 | objective (autogenerated  |
+    %|                            |                 | by default)               |
+    %+----------------------------+-----------------+---------------------------+
+    %| hess_lag                   | OT_FUNCTION     | Function for calculating  |
+    %|                            |                 | the Hessian of the        |
+    %|                            |                 | Lagrangian (autogenerated |
+    %|                            |                 | by default)               |
+    %+----------------------------+-----------------+---------------------------+
+    %| hessian_approximation      | OT_STRING       | limited-memory|exact      |
+    %+----------------------------+-----------------+---------------------------+
+    %| init_feasible              | OT_BOOL         | Initialize the QP         |
+    %|                            |                 | subproblems with a        |
+    %|                            |                 | feasible initial value    |
+    %|                            |                 | (default: false).         |
+    %+----------------------------+-----------------+---------------------------+
+    %| jac_g                      | OT_FUNCTION     | Function for calculating  |
+    %|                            |                 | the Jacobian of the       |
+    %|                            |                 | constraints               |
+    %|                            |                 | (autogenerated by         |
+    %|                            |                 | default)                  |
+    %+----------------------------+-----------------+---------------------------+
+    %| lbfgs_memory               | OT_INT          | Size of L-BFGS memory.    |
+    %+----------------------------+-----------------+---------------------------+
+    %| max_inner_iter             | OT_DOUBLE       | Maximum number of inner   |
+    %|                            |                 | iterations.               |
+    %+----------------------------+-----------------+---------------------------+
+    %| max_iter                   | OT_INT          | Maximum number of SQP     |
+    %|                            |                 | iterations                |
+    %+----------------------------+-----------------+---------------------------+
+    %| max_iter_eig               | OT_DOUBLE       | Maximum number of         |
+    %|                            |                 | iterations to compute an  |
+    %|                            |                 | eigenvalue decomposition  |
+    %|                            |                 | (default: 50).            |
+    %+----------------------------+-----------------+---------------------------+
+    %| merit_memory               | OT_INT          | Size of memory to store   |
+    %|                            |                 | history of merit function |
+    %|                            |                 | values                    |
+    %+----------------------------+-----------------+---------------------------+
+    %| min_iter                   | OT_INT          | Minimum number of SQP     |
+    %|                            |                 | iterations                |
+    %+----------------------------+-----------------+---------------------------+
+    %| optim_tol                  | OT_DOUBLE       | Optimality tolerance.     |
+    %|                            |                 | Below this value an       |
+    %|                            |                 | iterate is considered to  |
+    %|                            |                 | be optimal.               |
+    %+----------------------------+-----------------+---------------------------+
+    %| print_header               | OT_BOOL         | Print the header with     |
+    %|                            |                 | problem statistics        |
+    %+----------------------------+-----------------+---------------------------+
+    %| print_iteration            | OT_BOOL         | Print the iterations      |
+    %+----------------------------+-----------------+---------------------------+
+    %| print_status               | OT_BOOL         | Print a status message    |
+    %|                            |                 | after solving             |
+    %+----------------------------+-----------------+---------------------------+
+    %| qpsol                      | OT_STRING       | The QP solver to be used  |
+    %|                            |                 | by the SQP method         |
+    %|                            |                 | [qpoases]                 |
+    %+----------------------------+-----------------+---------------------------+
+    %| qpsol_options              | OT_DICT         | Options to be passed to   |
+    %|                            |                 | the QP solver             |
+    %+----------------------------+-----------------+---------------------------+
+    %| solve_type                 | OT_STRING       | The solver type: Either   |
+    %|                            |                 | SQP or SLP. Defaults to   |
+    %|                            |                 | SQP                       |
+    %+----------------------------+-----------------+---------------------------+
+    %| tol_du                     | OT_DOUBLE       | Stopping criterion for    |
+    %|                            |                 | dual infeasability        |
+    %+----------------------------+-----------------+---------------------------+
+    %| tol_pr                     | OT_DOUBLE       | Stopping criterion for    |
+    %|                            |                 | primal infeasibility      |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_acceptance              | OT_DOUBLE       | Is the trust-region ratio |
+    %|                            |                 | above this value, the     |
+    %|                            |                 | step is accepted.         |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_alpha1                  | OT_DOUBLE       | Lower alpha in trust-     |
+    %|                            |                 | region size criterion.    |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_alpha2                  | OT_DOUBLE       | Upper alpha in trust-     |
+    %|                            |                 | region size criterion.    |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_eta1                    | OT_DOUBLE       | Lower eta in trust-region |
+    %|                            |                 | acceptance criterion.     |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_eta2                    | OT_DOUBLE       | Upper eta in trust-region |
+    %|                            |                 | acceptance criterion.     |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_rad0                    | OT_DOUBLE       | Initial trust-region      |
+    %|                            |                 | radius.                   |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_rad_max                 | OT_DOUBLE       | Maximum trust-region      |
+    %|                            |                 | radius.                   |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_rad_min                 | OT_DOUBLE       | Minimum trust-region      |
+    %|                            |                 | radius.                   |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_scale_vector            | OT_DOUBLEVECTOR | Vector that tells where   |
+    %|                            |                 | trust-region is applied.  |
+    %+----------------------------+-----------------+---------------------------+
+    %| tr_tol                     | OT_DOUBLE       | Trust-region tolerance.   |
+    %|                            |                 | Below this value another  |
+    %|                            |                 | scalar is equal to the    |
+    %|                            |                 | trust region radius.      |
+    %+----------------------------+-----------------+---------------------------+
+    %| use_anderson               | OT_BOOL         | Use Anderson              |
+    %|                            |                 | Acceleration. (default    |
+    %|                            |                 | false)                    |
+    %+----------------------------+-----------------+---------------------------+
+    %| watchdog                   | OT_INT          | Number of watchdog        |
+    %|                            |                 | iterations in feasibility |
+    %|                            |                 | iterations. After this    |
+    %|                            |                 | amount of iterations, it  |
+    %|                            |                 | is checked with the       |
+    %|                            |                 | contraction acceptance    |
+    %|                            |                 | value, if iterations are  |
+    %|                            |                 | converging.               |
+    %+----------------------------+-----------------+---------------------------+
     %
     %
     %
@@ -810,9 +1798,56 @@ function varargout = nlpsol(varargin)
     %
     %A textbook SQPMethod
     %
-    %--------------------------------------------------------------------------------
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22u
     %
+    %>List of available options
     %
+    %+-----------------------+-----------+--------------------------------------+
+    %|          Id           |   Type    |             Description              |
+    %+=======================+===========+======================================+
+    %| beta                  | OT_DOUBLE | Line-search parameter, restoration   |
+    %|                       |           | factor of stepsize                   |
+    %+-----------------------+-----------+--------------------------------------+
+    %| c1                    | OT_DOUBLE | Armijo condition, coefficient of     |
+    %|                       |           | decrease in merit                    |
+    %+-----------------------+-----------+--------------------------------------+
+    %| hessian_approximation | OT_STRING | limited-memory|exact                 |
+    %+-----------------------+-----------+--------------------------------------+
+    %| lbfgs_memory          | OT_INT    | Size of L-BFGS memory.               |
+    %+-----------------------+-----------+--------------------------------------+
+    %| max_iter              | OT_INT    | Maximum number of SQP iterations     |
+    %+-----------------------+-----------+--------------------------------------+
+    %| max_iter_ls           | OT_INT    | Maximum number of linesearch         |
+    %|                       |           | iterations                           |
+    %+-----------------------+-----------+--------------------------------------+
+    %| merit_memory          | OT_INT    | Size of memory to store history of   |
+    %|                       |           | merit function values                |
+    %+-----------------------+-----------+--------------------------------------+
+    %| min_iter              | OT_INT    | Minimum number of SQP iterations     |
+    %+-----------------------+-----------+--------------------------------------+
+    %| min_step_size         | OT_DOUBLE | The size (inf-norm) of the step size |
+    %|                       |           | should not become smaller than this. |
+    %+-----------------------+-----------+--------------------------------------+
+    %| print_header          | OT_BOOL   | Print the header with problem        |
+    %|                       |           | statistics                           |
+    %+-----------------------+-----------+--------------------------------------+
+    %| print_iteration       | OT_BOOL   | Print the iterations                 |
+    %+-----------------------+-----------+--------------------------------------+
+    %| qpsol                 | OT_STRING | The QP solver to be used by the SQP  |
+    %|                       |           | method [qrqp]                        |
+    %+-----------------------+-----------+--------------------------------------+
+    %| qpsol_options         | OT_DICT   | Options to be passed to the QP       |
+    %|                       |           | solver                               |
+    %+-----------------------+-----------+--------------------------------------+
+    %| regularize            | OT_BOOL   | Automatic regularization of Lagrange |
+    %|                       |           | Hessian.                             |
+    %+-----------------------+-----------+--------------------------------------+
+    %| tol_du                | OT_DOUBLE | Stopping criterion for dual          |
+    %|                       |           | infeasability                        |
+    %+-----------------------+-----------+--------------------------------------+
+    %| tol_pr                | OT_DOUBLE | Stopping criterion for primal        |
+    %|                       |           | infeasibility                        |
+    %+-----------------------+-----------+--------------------------------------+
     %
     %
     %
@@ -825,6 +1860,8 @@ function varargout = nlpsol(varargin)
     %
     %A structure-exploiting sequential quadratic programming (to be come
     %sequential convex programming) method for nonlinear programming.
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_232
     %
     %>List of available options
     %
@@ -888,8 +1925,6 @@ function varargout = nlpsol(varargin)
     %|                       |                 | regularization                 |
     %+-----------------------+-----------------+--------------------------------+
     %
-    %--------------------------------------------------------------------------------
-    %
     %
     %
     %--------------------------------------------------------------------------------
@@ -901,89 +1936,124 @@ function varargout = nlpsol(varargin)
     %
     %A textbook SQPMethod
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_22x
+    %
     %>List of available options
     %
-    %+-----------------------+-------------+------------------------------------+
-    %|          Id           |    Type     |            Description             |
-    %+=======================+=============+====================================+
-    %| beta                  | OT_DOUBLE   | Line-search parameter, restoration |
-    %|                       |             | factor of stepsize                 |
-    %+-----------------------+-------------+------------------------------------+
-    %| c1                    | OT_DOUBLE   | Armijo condition, coefficient of   |
-    %|                       |             | decrease in merit                  |
-    %+-----------------------+-------------+------------------------------------+
-    %| convexify_margin      | OT_DOUBLE   | When using a convexification       |
-    %|                       |             | strategy, make sure that the       |
-    %|                       |             | smallest eigenvalue is at least    |
-    %|                       |             | this (default: 1e-7).              |
-    %+-----------------------+-------------+------------------------------------+
-    %| convexify_strategy    | OT_STRING   | NONE|regularize|eigen-reflect      |
-    %|                       |             | |eigen-clip. Strategy to convexify |
-    %|                       |             | the Lagrange Hessian before        |
-    %|                       |             | passing it to the solver.          |
-    %+-----------------------+-------------+------------------------------------+
-    %| hess_lag              | OT_FUNCTION | Function for calculating the       |
-    %|                       |             | Hessian of the Lagrangian          |
-    %|                       |             | (autogenerated by default)         |
-    %+-----------------------+-------------+------------------------------------+
-    %| hessian_approximation | OT_STRING   | limited-memory|exact               |
-    %+-----------------------+-------------+------------------------------------+
-    %| jac_fg                | OT_FUNCTION | Function for calculating the       |
-    %|                       |             | gradient of the objective and      |
-    %|                       |             | Jacobian of the constraints        |
-    %|                       |             | (autogenerated by default)         |
-    %+-----------------------+-------------+------------------------------------+
-    %| lbfgs_memory          | OT_INT      | Size of L-BFGS memory.             |
-    %+-----------------------+-------------+------------------------------------+
-    %| max_iter              | OT_INT      | Maximum number of SQP iterations   |
-    %+-----------------------+-------------+------------------------------------+
-    %| max_iter_eig          | OT_DOUBLE   | Maximum number of iterations to    |
-    %|                       |             | compute an eigenvalue              |
-    %|                       |             | decomposition (default: 50).       |
-    %+-----------------------+-------------+------------------------------------+
-    %| max_iter_ls           | OT_INT      | Maximum number of linesearch       |
-    %|                       |             | iterations                         |
-    %+-----------------------+-------------+------------------------------------+
-    %| merit_memory          | OT_INT      | Size of memory to store history of |
-    %|                       |             | merit function values              |
-    %+-----------------------+-------------+------------------------------------+
-    %| min_iter              | OT_INT      | Minimum number of SQP iterations   |
-    %+-----------------------+-------------+------------------------------------+
-    %| min_step_size         | OT_DOUBLE   | The size (inf-norm) of the step    |
-    %|                       |             | size should not become smaller     |
-    %|                       |             | than this.                         |
-    %+-----------------------+-------------+------------------------------------+
-    %| print_header          | OT_BOOL     | Print the header with problem      |
-    %|                       |             | statistics                         |
-    %+-----------------------+-------------+------------------------------------+
-    %| print_iteration       | OT_BOOL     | Print the iterations               |
-    %+-----------------------+-------------+------------------------------------+
-    %| print_status          | OT_BOOL     | Print a status message after       |
-    %|                       |             | solving                            |
-    %+-----------------------+-------------+------------------------------------+
-    %| qpsol                 | OT_STRING   | The QP solver to be used by the    |
-    %|                       |             | SQP method [qpoases]               |
-    %+-----------------------+-------------+------------------------------------+
-    %| qpsol_options         | OT_DICT     | Options to be passed to the QP     |
-    %|                       |             | solver                             |
-    %+-----------------------+-------------+------------------------------------+
-    %| tol_du                | OT_DOUBLE   | Stopping criterion for dual        |
-    %|                       |             | infeasability                      |
-    %+-----------------------+-------------+------------------------------------+
-    %| tol_pr                | OT_DOUBLE   | Stopping criterion for primal      |
-    %|                       |             | infeasibility                      |
-    %+-----------------------+-------------+------------------------------------+
+    %+--------------------------+-------------+---------------------------------+
+    %|            Id            |    Type     |           Description           |
+    %+==========================+=============+=================================+
+    %| beta                     | OT_DOUBLE   | Line-search parameter,          |
+    %|                          |             | restoration factor of stepsize  |
+    %+--------------------------+-------------+---------------------------------+
+    %| c1                       | OT_DOUBLE   | Armijo condition, coefficient   |
+    %|                          |             | of decrease in merit            |
+    %+--------------------------+-------------+---------------------------------+
+    %| convexify_margin         | OT_DOUBLE   | When using a convexification    |
+    %|                          |             | strategy, make sure that the    |
+    %|                          |             | smallest eigenvalue is at least |
+    %|                          |             | this (default: 1e-7).           |
+    %+--------------------------+-------------+---------------------------------+
+    %| convexify_strategy       | OT_STRING   | NONE|regularize|eigen-          |
+    %|                          |             | reflect|eigen-clip. Strategy to |
+    %|                          |             | convexify the Lagrange Hessian  |
+    %|                          |             | before passing it to the        |
+    %|                          |             | solver.                         |
+    %+--------------------------+-------------+---------------------------------+
+    %| elastic_mode             | OT_BOOL     | Enable the elastic mode which   |
+    %|                          |             | is used when the QP is          |
+    %|                          |             | infeasible (default: false).    |
+    %+--------------------------+-------------+---------------------------------+
+    %| gamma_0                  | OT_DOUBLE   | Starting value for the penalty  |
+    %|                          |             | parameter of elastic mode       |
+    %|                          |             | (default: 1).                   |
+    %+--------------------------+-------------+---------------------------------+
+    %| gamma_1_min              | OT_DOUBLE   | Minimum value for gamma_1       |
+    %|                          |             | (default: 1e-5).                |
+    %+--------------------------+-------------+---------------------------------+
+    %| gamma_max                | OT_DOUBLE   | Maximum value for the penalty   |
+    %|                          |             | parameter of elastic mode       |
+    %|                          |             | (default: 1e20).                |
+    %+--------------------------+-------------+---------------------------------+
+    %| hess_lag                 | OT_FUNCTION | Function for calculating the    |
+    %|                          |             | Hessian of the Lagrangian       |
+    %|                          |             | (autogenerated by default)      |
+    %+--------------------------+-------------+---------------------------------+
+    %| hessian_approximation    | OT_STRING   | limited-memory|exact            |
+    %+--------------------------+-------------+---------------------------------+
+    %| init_feasible            | OT_BOOL     | Initialize the QP subproblems   |
+    %|                          |             | with a feasible initial value   |
+    %|                          |             | (default: false).               |
+    %+--------------------------+-------------+---------------------------------+
+    %| jac_fg                   | OT_FUNCTION | Function for calculating the    |
+    %|                          |             | gradient of the objective and   |
+    %|                          |             | Jacobian of the constraints     |
+    %|                          |             | (autogenerated by default)      |
+    %+--------------------------+-------------+---------------------------------+
+    %| lbfgs_memory             | OT_INT      | Size of L-BFGS memory.          |
+    %+--------------------------+-------------+---------------------------------+
+    %| max_iter                 | OT_INT      | Maximum number of SQP           |
+    %|                          |             | iterations                      |
+    %+--------------------------+-------------+---------------------------------+
+    %| max_iter_eig             | OT_DOUBLE   | Maximum number of iterations to |
+    %|                          |             | compute an eigenvalue           |
+    %|                          |             | decomposition (default: 50).    |
+    %+--------------------------+-------------+---------------------------------+
+    %| max_iter_ls              | OT_INT      | Maximum number of linesearch    |
+    %|                          |             | iterations                      |
+    %+--------------------------+-------------+---------------------------------+
+    %| merit_memory             | OT_INT      | Size of memory to store history |
+    %|                          |             | of merit function values        |
+    %+--------------------------+-------------+---------------------------------+
+    %| min_iter                 | OT_INT      | Minimum number of SQP           |
+    %|                          |             | iterations                      |
+    %+--------------------------+-------------+---------------------------------+
+    %| min_step_size            | OT_DOUBLE   | The size (inf-norm) of the step |
+    %|                          |             | size should not become smaller  |
+    %|                          |             | than this.                      |
+    %+--------------------------+-------------+---------------------------------+
+    %| print_header             | OT_BOOL     | Print the header with problem   |
+    %|                          |             | statistics                      |
+    %+--------------------------+-------------+---------------------------------+
+    %| print_iteration          | OT_BOOL     | Print the iterations            |
+    %+--------------------------+-------------+---------------------------------+
+    %| print_status             | OT_BOOL     | Print a status message after    |
+    %|                          |             | solving                         |
+    %+--------------------------+-------------+---------------------------------+
+    %| qpsol                    | OT_STRING   | The QP solver to be used by the |
+    %|                          |             | SQP method [qpoases]            |
+    %+--------------------------+-------------+---------------------------------+
+    %| qpsol_options            | OT_DICT     | Options to be passed to the QP  |
+    %|                          |             | solver                          |
+    %+--------------------------+-------------+---------------------------------+
+    %| second_order_corrections | OT_BOOL     | Enable second order             |
+    %|                          |             | corrections. These are used     |
+    %|                          |             | when a step is considered bad   |
+    %|                          |             | by the merit function and       |
+    %|                          |             | constraint norm (default:       |
+    %|                          |             | false).                         |
+    %+--------------------------+-------------+---------------------------------+
+    %| tol_du                   | OT_DOUBLE   | Stopping criterion for dual     |
+    %|                          |             | infeasability                   |
+    %+--------------------------+-------------+---------------------------------+
+    %| tol_pr                   | OT_DOUBLE   | Stopping criterion for primal   |
+    %|                          |             | infeasibility                   |
+    %+--------------------------+-------------+---------------------------------+
     %
-    %--------------------------------------------------------------------------------
     %
     %
+    %Authors: Joel Andersson
     %
-    %Joel Andersson
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_21q
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/nlpsol.hpp#L196
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/nlpsol.cpp#L196-L199
     %
     %
     %.............
     %
     %
-  [varargout{1:nargout}] = casadiMEX(801, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(892, varargin{:});
 end

@@ -1,11 +1,17 @@
-classdef  XmlFile < casadi.SharedObject & casadi.PrintableCommon
-    %XMLFILE XML parser Can be used for parsing XML files into CasADi data structures.
+classdef  XmlFile < casadi.SharedObject & casadi.PrintableCommon & SwigRef
+    %XMLFILE XML parser.
     %
     %
     %
-    %Joel Andersson
+    %Can be used for parsing XML files into CasADi data structures.
     %
-    %C++ includes: xml_file.hpp 
+    %
+    %
+    %Authors: Joel Andersson
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_7k
+    %
+    %
     %
   methods
     function this = swig_this(self)
@@ -13,7 +19,7 @@ classdef  XmlFile < casadi.SharedObject & casadi.PrintableCommon
     end
     function delete(self)
         if self.swigPtr
-          casadiMEX(1072, self);
+          casadiMEX(1240, self);
           self.SwigClear();
         end
     end
@@ -26,12 +32,15 @@ classdef  XmlFile < casadi.SharedObject & casadi.PrintableCommon
     %
       self@casadi.SharedObject(SwigRef.Null);
       self@casadi.PrintableCommon(SwigRef.Null);
+      if nargin == 0 && ~isempty(self.swigPtr)
+        return
+      end
       if nargin==1 && strcmp(class(varargin{1}),'SwigRef')
         if ~isnull(varargin{1})
           self.swigPtr = varargin{1}.swigPtr;
         end
       else
-        tmp = casadiMEX(1075, varargin{:});
+        tmp = casadiMEX(1243, varargin{:});
         self.swigPtr = tmp.swigPtr;
         tmp.SwigClear();
       end
@@ -39,28 +48,48 @@ classdef  XmlFile < casadi.SharedObject & casadi.PrintableCommon
   end
   methods(Static)
     function varargout = type_name(varargin)
-    %TYPE_NAME 
+    %TYPE_NAME Get type name.
     %
     %  char = TYPE_NAME()
     %
     %
-     [varargout{1:nargout}] = casadiMEX(1071, varargin{:});
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_7l
+    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.hpp#L54
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.hpp#L54-L54
+    %
+    %
+     [varargout{1:nargout}] = casadiMEX(1239, varargin{:});
     end
     function varargout = load_plugin(varargin)
-    %LOAD_PLUGIN 
+    %LOAD_PLUGIN Load a plugin dynamically.
     %
     %  LOAD_PLUGIN(char name)
     %
     %
-     [varargout{1:nargout}] = casadiMEX(1073, varargin{:});
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.hpp#L66
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.cpp#L56-L58
+    %
+    %
+     [varargout{1:nargout}] = casadiMEX(1241, varargin{:});
     end
     function varargout = doc(varargin)
-    %DOC 
+    %DOC Get solver specific documentation.
     %
     %  char = DOC(char name)
     %
     %
-     [varargout{1:nargout}] = casadiMEX(1074, varargin{:});
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.hpp#L69
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/xml_file.cpp#L60-L62
+    %
+    %
+     [varargout{1:nargout}] = casadiMEX(1242, varargin{:});
     end
   end
 end

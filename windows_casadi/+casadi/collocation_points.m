@@ -4,14 +4,19 @@ function varargout = collocation_points(varargin)
     %  [double] = COLLOCATION_POINTS(int order, char scheme)
     %
     %
+    %
+    %
     %Parameters:
-    %-----------
+    %    order: Which order (1 to 9 supported)
+    %    scheme: 'radau' or 'legendre'
     %
-    %order:  Which order (1 to 9 supported)
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1so
     %
-    %scheme:  'radau' or 'legendre'
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.hpp#L120
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.cpp#L120-L122
     %
     %
-    %
-  [varargout{1:nargout}] = casadiMEX(940, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(1091, varargin{:});
 end

@@ -2,8 +2,8 @@
  *    This file is part of CasADi.
  *
  *    CasADi -- A symbolic framework for dynamic optimization.
- *    Copyright (C) 2010-2014 Joel Andersson, Joris Gillis, Moritz Diehl,
- *                            K.U. Leuven. All rights reserved.
+ *    Copyright (C) 2010-2023 Joel Andersson, Joris Gillis, Moritz Diehl,
+ *                            KU Leuven. All rights reserved.
  *    Copyright (C) 2011-2014 Greg Horn
  *
  *    CasADi is free software; you can redistribute it and/or
@@ -34,8 +34,7 @@
 
 namespace casadi {
 
-  /**
-  * \brief Collects global CasADi options
+  /** \brief Collects global CasADi options
   *
   *
   * Note to developers:  \n
@@ -44,7 +43,8 @@ namespace casadi {
   *
   *  \author Joris Gillis
   *  \date 2012
-  */
+
+      \identifier{23m} */
   class CASADI_EXPORT GlobalOptions {
     private:
       /// No instances are allowed
@@ -53,9 +53,11 @@ namespace casadi {
 
 #ifndef SWIG
       /** \brief Indicates whether simplifications should be made on the fly.
+
       * e.g.   cos(-x) -> cos(x)
       * Default: true
-      */
+
+          \identifier{17v} */
       static bool simplification_on_the_fly;
 
       static std::string casadipath;
@@ -67,6 +69,37 @@ namespace casadi {
       static casadi_int max_num_dir;
 
       static casadi_int start_index;
+
+      static bool julia_initialized;
+
+      static casadi_int copy_elision_min_size;
+
+      static std::string temp_work_dir; // Temporary work directory
+
+      /** \brief numpy interop mode (issue #2959).  Controls how an explicit
+
+       *  `numpy.foo(M)` on a casadi value behaves in the Python bindings:
+       *    0 (default): legacy casadi 3.7.2 behaviour + a Python
+       *       FutureWarning -- a numeric value densifies to a numpy result,
+       *       a symbolic value returns a casadi value.
+       *    1: the casadi-aware numpy support -- `numpy.foo(M)` returns a
+       *       python-only numpy-semantics array wrapper
+       *       (casadi.ArrayInterface) following numpy's shape/axis contract
+       *       for SX/MX/DM alike.
+       *   -1: the same legacy behaviour as 0, but silent (no warning) --
+       *       exact casadi 3.7.2 semantics.
+       *  Operator arithmetic (`M + x`, `x * M`, ...) always stays casadi-
+       *  typed and is unaffected.  Affects only Python bindings.
+       *
+       *  Temporary opt-in mechanism: exists to ease the transition and
+       *  will be removed once numpy becomes the unconditional default.
+       *  Process-global and not thread-safe -- it changes the *return type*
+       *  of numpy dispatch, so set it once at startup rather than toggling
+       *  it concurrently with running code.
+       *  Probe with hasattr(casadi.GlobalOptions, "setNumpyMode").
+
+          \identifier{2i0} */
+      static int numpy_mode;
 
 #endif //SWIG
       // Setter and getter for simplification_on_the_fly
@@ -85,6 +118,40 @@ namespace casadi {
 
       static void setMaxNumDir(casadi_int ndir) { max_num_dir=ndir; }
       static casadi_int getMaxNumDir() { return max_num_dir; }
+
+      static void setCopyElisionMinSize(casadi_int sz) {
+        copy_elision_min_size=sz;
+        if (copy_elision_min_size!=-1 && copy_elision_min_size<2) {
+          copy_elision_min_size = 2;
+        }
+      }
+      static casadi_int getCopyElisionMinSize() { return copy_elision_min_size; }
+
+      static void setTempWorkDir(const std::string& dir);
+      static std::string getTempWorkDir() { return temp_work_dir; }
+
+      /** \brief Set the numpy interop mode (issue #2959)
+
+       *  Affects only the Python bindings; ignored elsewhere.
+       *
+       *  \lang{python}
+       *  1 = casadi-aware numpy support, 0 (default) = legacy + FutureWarning,
+       *  -1 = legacy but silent.  Probe with
+       *  hasattr(casadi.GlobalOptions, "setNumpyMode").
+       *  \endlang
+
+          \identifier{2i1} */
+      static void setNumpyMode(int mode) { numpy_mode = mode; }
+
+      /** \brief Get the current numpy interop mode
+
+       *  Affects only the Python bindings; see setNumpyMode.
+
+          \identifier{2i2} */
+      static int getNumpyMode() { return numpy_mode; }
+
+      static void setDefaultBlas(const std::string& name);
+      static std::string getDefaultBlas();
 
   };
 

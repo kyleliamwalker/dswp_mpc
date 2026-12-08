@@ -6,18 +6,16 @@ function varargout = collocation_interpolators(varargin)
     %
     %A collocation method poses a polynomial Pi that interpolates exactly through
     %an initial state (0,X_0) and helper states at collocation points
-    %(tau_j,X(j)).
+    %(tau_j,X:collPoint(j)).
     %
     %This function computes the linear mapping between dPi/dt and coefficients
-    %Z=[X_0 X].
+    %Z=[X_0 X:collPoints].
+    %
+    %
     %
     %Parameters:
-    %-----------
-    %
-    %tau:  location of collocation points, as obtained from collocation_points
-    %
-    %output_C:  interpolating coefficients to obtain derivatives. Length:
-    %order+1, order+1
+    %    tau: location of collocation points, as obtained from collocation_points
+    %    C: interpolating coefficients to obtain derivatives. Length: order+1, order+1
     %
     %
     %
@@ -29,10 +27,10 @@ function varargout = collocation_interpolators(varargin)
     %
     %with h the length of the integration interval.
     %
-    %Parameters:
-    %-----------
     %
-    %output_D:  interpolating coefficients to obtain end state. Length: order+1
+    %
+    %Parameters:
+    %    D: interpolating coefficients to obtain end state. Length: order+1
     %
     %
     %
@@ -42,7 +40,13 @@ function varargout = collocation_interpolators(varargin)
     %
     %
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_1sp
+    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.hpp#L189
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/integration_tools.cpp#L189-L231
     %
     %
-  [varargout{1:nargout}] = casadiMEX(941, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(1092, varargin{:});
 end

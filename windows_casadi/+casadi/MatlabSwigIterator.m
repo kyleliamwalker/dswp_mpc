@@ -1,26 +1,17 @@
-classdef  MatlabSwigIterator < SwigRef
+classdef  MatlabSwigIterator < handle
     %MATLABSWIGITERATOR 
     %
     %   = MATLABSWIGITERATOR()
     %
     %
   methods
-    function this = swig_this(self)
-      this = casadiMEX(3, self);
-    end
-    function delete(self)
-        if self.swigPtr
-          casadiMEX(5, self);
-          self.SwigClear();
-        end
-    end
     function varargout = value(self,varargin)
     %VALUE 
     %
     %  mxArray * = VALUE(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(6, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(5, self, varargin{:});
     end
     function varargout = incr(self,varargin)
     %INCR 
@@ -28,7 +19,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = INCR(self, size_t n)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(7, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(6, self, varargin{:});
     end
     function varargout = decr(self,varargin)
     %DECR 
@@ -36,7 +27,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = DECR(self, size_t n)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(8, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(7, self, varargin{:});
     end
     function varargout = distance(self,varargin)
     %DISTANCE 
@@ -44,7 +35,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  ptrdiff_t = DISTANCE(self, MatlabSwigIterator x)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(9, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(8, self, varargin{:});
     end
     function varargout = equal(self,varargin)
     %EQUAL 
@@ -52,7 +43,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  bool = EQUAL(self, MatlabSwigIterator x)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(10, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(9, self, varargin{:});
     end
     function varargout = copy(self,varargin)
     %COPY 
@@ -60,7 +51,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = COPY(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(11, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(10, self, varargin{:});
     end
     function varargout = next(self,varargin)
     %NEXT 
@@ -68,7 +59,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  mxArray * = NEXT(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(12, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(11, self, varargin{:});
     end
     function varargout = previous(self,varargin)
     %PREVIOUS 
@@ -76,7 +67,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  mxArray * = PREVIOUS(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(13, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(12, self, varargin{:});
     end
     function varargout = advance(self,varargin)
     %ADVANCE 
@@ -84,7 +75,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = ADVANCE(self, ptrdiff_t n)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(14, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(13, self, varargin{:});
     end
     function varargout = eq(self,varargin)
     %EQ 
@@ -92,7 +83,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  bool = EQ(self, MatlabSwigIterator x)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(15, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(14, self, varargin{:});
     end
     function varargout = ne(self,varargin)
     %NE 
@@ -100,7 +91,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  bool = NE(self, MatlabSwigIterator x)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(16, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(15, self, varargin{:});
     end
     function varargout = TODOincr(self,varargin)
     %TODOINCR 
@@ -108,7 +99,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = TODOINCR(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(17, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(16, self, varargin{:});
     end
     function varargout = TODOdecr(self,varargin)
     %TODODECR 
@@ -116,7 +107,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = TODODECR(self)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(18, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(17, self, varargin{:});
     end
     function varargout = plus(self,varargin)
     %PLUS 
@@ -124,7 +115,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = PLUS(self, ptrdiff_t n)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(19, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(18, self, varargin{:});
     end
     function varargout = minus(self,varargin)
     %MINUS 
@@ -133,7 +124,7 @@ classdef  MatlabSwigIterator < SwigRef
     %  MatlabSwigIterator = MINUS(self, ptrdiff_t n)
     %
     %
-      [varargout{1:nargout}] = casadiMEX(20, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(19, self, varargin{:});
     end
     function self = MatlabSwigIterator(varargin)
     %MATLABSWIGITERATOR 

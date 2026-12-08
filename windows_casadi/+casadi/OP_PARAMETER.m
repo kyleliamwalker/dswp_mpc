@@ -1,7 +1,7 @@
 function v = OP_PARAMETER()
   persistent vInitialized;
   if isempty(vInitialized)
-    vInitialized = casadiMEX(0, 58);
+    vInitialized = casadiMEX(0, 64);
   end
   v = vInitialized;
 end

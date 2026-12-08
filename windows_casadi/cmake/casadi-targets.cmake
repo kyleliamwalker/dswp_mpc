@@ -4,7 +4,7 @@ if("${CMAKE_MAJOR_VERSION}.${CMAKE_MINOR_VERSION}" LESS 2.5)
    message(FATAL_ERROR "CMake >= 2.6.0 required")
 endif()
 cmake_policy(PUSH)
-cmake_policy(VERSION 2.6)
+cmake_policy(VERSION 2.6...3.18)
 #----------------------------------------------------------------
 # Generated CMake target import file.
 #----------------------------------------------------------------
@@ -16,7 +16,7 @@ set(CMAKE_IMPORT_FILE_VERSION 1)
 set(_targetsDefined)
 set(_targetsNotDefined)
 set(_expectedTargets)
-foreach(_expectedTarget casadi)
+foreach(_expectedTarget casadi::casadi)
   list(APPEND _expectedTargets ${_expectedTarget})
   if(NOT TARGET ${_expectedTarget})
     list(APPEND _targetsNotDefined ${_expectedTarget})
@@ -49,10 +49,11 @@ if(_IMPORT_PREFIX STREQUAL "/")
   set(_IMPORT_PREFIX "")
 endif()
 
-# Create imported target casadi
-add_library(casadi SHARED IMPORTED)
+# Create imported target casadi::casadi
+add_library(casadi::casadi SHARED IMPORTED)
 
-set_target_properties(casadi PROPERTIES
+set_target_properties(casadi::casadi PROPERTIES
+  INTERFACE_COMPILE_DEFINITIONS "CASADI_SNPRINTF=snprintf;CASADI_WITH_THREADSAFE_SYMBOLICS;CASADI_WITH_THREAD"
   INTERFACE_INCLUDE_DIRECTORIES "${_IMPORT_PREFIX}/casadi/include"
 )
 

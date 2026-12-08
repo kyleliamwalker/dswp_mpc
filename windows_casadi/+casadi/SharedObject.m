@@ -1,11 +1,13 @@
-classdef  SharedObject < SwigRef
-    %SHAREDOBJECT SharedObject implements a reference counting framework similar for efficient
+classdef  SharedObject < casadi.GenSharedObject
+    %SHAREDOBJECT GenericShared implements a reference counting framework similar for
     %
     %
-    %and easily-maintained memory management.
+    %efficient and.
     %
-    %To use the class, both the SharedObject class (the public class), and the
-    %SharedObjectInternal class (the internal class) must be inherited from. It
+    %easily-maintained memory management.
+    %
+    %To use the class, both the GenericShared class (the public class), and the
+    %GenericSharedInternal class (the internal class) must be inherited from. It
     %can be done in two different files and together with memory management, this
     %approach provides a clear distinction of which methods of the class are to
     %be considered "public", i.e. methods for public use that can be considered
@@ -23,8 +25,8 @@ classdef  SharedObject < SwigRef
     %only, to make a deep copy you must use the clone method explicitly. This
     %will give a shared pointer instance.
     %
-    %In an inheritance hierarchy, you can cast down automatically, e.g. (
-    %SXFunction is a child class of Function): SXFunction derived(...); Function
+    %In an inheritance hierarchy, you can cast down automatically, e.g.
+    %(SXFunction is a child class of Function): SXFunction derived(...); Function
     %base = derived;
     %
     %To cast up, use the shared_cast template function, which works analogously
@@ -34,23 +36,30 @@ classdef  SharedObject < SwigRef
     %
     %A failed shared_cast will result in a null pointer (cf. dynamic_cast)
     %
-    %Joel Andersson
     %
-    %C++ includes: shared_object.hpp 
+    %
+    %Authors: Joel Andersson
+    %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_as
+    %
+    %
     %
   methods
-    function this = swig_this(self)
-      this = casadiMEX(3, self);
-    end
     function varargout = class_name(self,varargin)
     %CLASS_NAME Get class name.
     %
     %  char = CLASS_NAME(self)
     %
     %
+    %Extra doc: https://github.com/casadi/casadi/wiki/L_au
+    %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.hpp#L85
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.cpp#L31-L33
     %
     %
-      [varargout{1:nargout}] = casadiMEX(23, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(31, self, varargin{:});
     end
     function varargout = disp(self,varargin)
     %DISP Print a description of the object.
@@ -58,9 +67,13 @@ classdef  SharedObject < SwigRef
     %  std::ostream & = DISP(self, bool more)
     %
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.hpp#L88
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.cpp#L35-L41
     %
     %
-      [varargout{1:nargout}] = casadiMEX(24, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(32, self, varargin{:});
     end
     function varargout = str(self,varargin)
     %STR Get string representation.
@@ -68,40 +81,21 @@ classdef  SharedObject < SwigRef
     %  char = STR(self, bool more)
     %
     %
+    %Doc source:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.hpp#L91
+    %Implementation:
+    %https://github.com/casadi/casadi/blob/main/casadi/core/shared_object.hpp#L91-L95
     %
     %
-      [varargout{1:nargout}] = casadiMEX(25, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(33, self, varargin{:});
     end
     function varargout = print_ptr(self,varargin)
-    %PRINT_PTR [INTERNAL]  Print the pointer to the internal class
+    %PRINT_PTR 
     %
     %  std::ostream & = PRINT_PTR(self)
     %
     %
-    %
-    %
-      [varargout{1:nargout}] = casadiMEX(26, self, varargin{:});
-    end
-    function varargout = is_null(self,varargin)
-    %IS_NULL Is a null pointer?
-    %
-    %  bool = IS_NULL(self)
-    %
-    %
-    %
-    %
-      [varargout{1:nargout}] = casadiMEX(27, self, varargin{:});
-    end
-    function varargout = hash(self,varargin)
-    %HASH Returns a number that is unique for a given Node. If the Object does not
-    %
-    %  int = HASH(self)
-    %
-    %point to any node, "0" is returned.
-    %
-    %
-    %
-      [varargout{1:nargout}] = casadiMEX(28, self, varargin{:});
+      [varargout{1:nargout}] = casadiMEX(34, self, varargin{:});
     end
     function self = SharedObject(varargin)
     %SHAREDOBJECT 
@@ -109,21 +103,16 @@ classdef  SharedObject < SwigRef
     %  new_obj = SHAREDOBJECT()
     %
     %
+      self@casadi.GenSharedObject(SwigRef.Null);
       if nargin==1 && strcmp(class(varargin{1}),'SwigRef')
         if ~isnull(varargin{1})
           self.swigPtr = varargin{1}.swigPtr;
         end
       else
-        tmp = casadiMEX(29, varargin{:});
+        tmp = casadiMEX(35, varargin{:});
         self.swigPtr = tmp.swigPtr;
         tmp.SwigClear();
       end
-    end
-    function delete(self)
-        if self.swigPtr
-          casadiMEX(30, self);
-          self.SwigClear();
-        end
     end
   end
   methods(Static)

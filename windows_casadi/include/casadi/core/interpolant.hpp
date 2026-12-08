@@ -2,8 +2,8 @@
  *    This file is part of CasADi.
  *
  *    CasADi -- A symbolic framework for dynamic optimization.
- *    Copyright (C) 2010-2014 Joel Andersson, Joris Gillis, Moritz Diehl,
- *                            K.U. Leuven. All rights reserved.
+ *    Copyright (C) 2010-2023 Joel Andersson, Joris Gillis, Moritz Diehl,
+ *                            KU Leuven. All rights reserved.
  *    Copyright (C) 2011-2014 Greg Horn
  *
  *    CasADi is free software; you can redistribute it and/or
@@ -31,7 +31,9 @@
 namespace casadi {
 
 
-  /** \defgroup main_interpolant
+  /** \defgroup main_interpolant Title
+      \par
+
    * An interpolant function for lookup table data
    *
    * \param[in] name label for the resulting Function
@@ -41,51 +43,69 @@ namespace casadi {
    * \param[in] values flattened vector of all values
    *            for all gridpoints
    *
-   * Syntax 1D
-   * \verbatim
-   * # Python
-   * xgrid = np.linspace(1,6,6)
-   * V = [-1,-1,-2,-3,0,2]
-   * LUT = casadi.interpolant("LUT","bspline",[xgrid],V)
-   * print(LUT(2.5))
-   * \endverbatim
-   * \verbatim
-   * % Matlab
-   * xgrid = 1:6;
-   * V = [-1 -1 -2 -3 0 2];
-   * LUT = casadi.interpolant('LUT','bspline',{xgrid},V);
-   * LUT(2.5)
-   * \endverbatim
+   * Examples in 1D and 2D; the values of a 2D grid are flattened in column-major order.
    *
-   * Syntax 2D
-   * \verbatim
-   * # Python
-   * xgrid = np.linspace(-5,5,11)
-   * ygrid = np.linspace(-4,4,9)
-   * X,Y = np.meshgrid(xgrid,ygrid,indexing='ij')
-   * R = np.sqrt(5*X**2 + Y**2)+ 1
-   * data = np.sin(R)/R
-   * data_flat = data.ravel(order='F')
-   * LUT = casadi.interpolant('name','bspline',[xgrid,ygrid],data_flat)
-   * print(LUT([0.5,1]))
-   * \enverbatim
-   * \verbatim
-   * % Matlab
-   * xgrid = -5:1:5;
-   * ygrid = -4:1:4;
-   * R = sqrt(5*X.^2 + Y.^2)+ 1;
-   * V = sin(R)./(R);
-   * LUT = interpolant('LUT','bspline',{xgrid, ygrid},V(:));
-   * LUT([0.5 1])
-   * \endverbatim
+   * \lang{python}
+   * \doctest
+   * >>> xgrid = np.linspace(1, 6, 6)
+   * >>> V = [-1, -1, -2, -3, 0, 2]
+   * >>> LUT = interpolant("LUT", "bspline", [xgrid], V)
+   * >>> print(LUT(2.5))
+   * -1.35
+   * >>> xgrid = np.linspace(-5, 5, 11)
+   * >>> ygrid = np.linspace(-4, 4, 9)
+   * >>> X, Y = np.meshgrid(xgrid, ygrid, indexing="ij")
+   * >>> R = np.sqrt(5*X**2 + Y**2) + 1
+   * >>> V = np.sin(R)/R
+   * >>> LUT = interpolant("LUT", "bspline", [xgrid, ygrid], V.ravel(order="F"))
+   * >>> print(LUT([0.5, 1]))
+   * 0.245507
+   * \enddoctest
+   * \endlang
+   *
+   * \lang{matlab}
+   * \doctest
+   * >> xgrid = 1:6;
+   * >> V = [-1 -1 -2 -3 0 2];
+   * >> LUT = interpolant('LUT', 'bspline', {xgrid}, V);
+   * >> LUT(2.5)
+   * -1.35
+   * >> xgrid = -5:5;
+   * >> ygrid = -4:4;
+   * >> [X, Y] = ndgrid(xgrid, ygrid);
+   * >> R = sqrt(5*X.^2 + Y.^2) + 1;
+   * >> V = sin(R)./R;
+   * >> LUT = interpolant('LUT', 'bspline', {xgrid, ygrid}, V(:));
+   * >> LUT([0.5 1])
+   * 0.245507
+   * \enddoctest
+   * \endlang
+   *
+   * \lang{julia}
+   * \doctest
+   * julia> xgrid = collect(1.0:6.0);
+   * julia> V = [-1, -1, -2, -3, 0, 2];
+   * julia> LUT = ca.interpolant("LUT", "bspline", [xgrid], V);
+   * julia> LUT(2.5)
+   * DM(-1.35)
+   * julia> xgrid = collect(-5.0:5.0);
+   * julia> ygrid = collect(-4.0:4.0);
+   * julia> R = [sqrt(5x^2 + y^2) + 1 for x in xgrid, y in ygrid];
+   * julia> V = sin.(R) ./ R;
+   * julia> LUT = ca.interpolant("LUT", "bspline", [xgrid, ygrid], vec(V));
+   * julia> LUT([0.5, 1])
+   * DM(0.245507)
+   * \enddoctest
+   * \endlang
    *
    *  \generalsection{Interpolant}
    *  \pluginssection{Interpolant}
    * \author Joel Andersson
    * \date 2016
-   */
 
-  /** \defgroup interpolant
+      \identifier{21p} */
+
+  /** \defgroup interpolant Title
   * @copydoc main_interpolant
   *  @{
   */
@@ -107,8 +127,8 @@ namespace casadi {
    * By default, derivatives wrt the coefficients are not supported (zero).
    * Some interpolant plugins may support the `inline=true` which enables correct derivatives
    * 
-   * 
-  */
+   *
+      \identifier{1p3} */
   CASADI_EXPORT Function interpolant(const std::string& name,
                                      const std::string& solver,
                                      const std::vector<std::vector<double> >& grid,
@@ -122,8 +142,8 @@ namespace casadi {
    *
    * By default, derivatives wrt the coefficients are not supported (zero).
    * Some interpolant plugins may support the `inline=true` which enables correct derivatives
-   * 
-  */
+   *
+      \identifier{1p4} */
   CASADI_EXPORT Function interpolant(const std::string& name,
                                      const std::string& solver,
                                      const std::vector<casadi_int>& grid_dims,
@@ -136,13 +156,13 @@ namespace casadi {
    * 
    * By default, derivatives wrt the coefficients are not supported (zero).
    * Some interpolant plugins may support the `inline=true` which enables correct derivatives
-  */
+
+      \identifier{1p5} */
   CASADI_EXPORT Function interpolant(const std::string& name,
                                      const std::string& solver,
                                      const std::vector<casadi_int>& grid_dims,
                                      const std::vector<double>& values,
                                      const Dict& opts=Dict());
-  ///@}
 
   /// Check if a particular plugin is available
   CASADI_EXPORT bool has_interpolant(const std::string& name);

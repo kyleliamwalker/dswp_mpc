@@ -2,7 +2,7 @@ classdef SwigRef < handle
   properties(Hidden = true, Access = public) 
     swigPtr
   end
-  methods(Static = true, Access = protected)
+  methods(Static = true, Access = public)
     function obj = Null()
       persistent obj_null
       if isempty(obj_null)

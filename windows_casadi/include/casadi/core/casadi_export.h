@@ -22,7 +22,7 @@
 #endif
 
 #ifndef CASADI_DEPRECATED
-#  define CASADI_DEPRECATED 
+#  define CASADI_DEPRECATED __attribute__ ((__deprecated__))
 #endif
 
 #ifndef CASADI_DEPRECATED_EXPORT
@@ -39,4 +39,4 @@
 #  endif
 #endif
 
-#endif
+#endif /* CASADI_EXPORT_H */

@@ -4,5 +4,5 @@ function varargout = normalized_in(varargin)
     %  int = NORMALIZED_IN(std::istream & stream, double & ret)
     %
     %
-  [varargout{1:nargout}] = casadiMEX(40, varargin{:});
+  [varargout{1:nargout}] = casadiMEX(45, varargin{:});
 end
