@@ -3,10 +3,10 @@
 MATLAB simulation playground for station keeping of a Remotely Operated Vehicle (ROV, based on the BlueROV2) in wave-dominated environments. The vehicle is simulated in 3DOF (surge, heave, pitch) under wave disturbances derived from Linear Wave Theory (LWT), with vehicle state estimation included via an Extended Kalman Filter (EKF). Three controllers are provided:
 
 | Launchpad | Controller | Related publications |
-|---|---|---|
-| `launchpads/pid_simulation.m` | Cascaded PID (baseline, no disturbance preview) | – |
-| `launchpads/dswp_ff_simulation.m` | Cascaded PID + feedforward disturbance compensation | [3] |
-| `launchpads/dswp_mpc_simulation.m` | (Non)linear MPC with disturbance preview over the prediction horizon | [4], [5] |
+|---|---|
+| `launchpads/pid_simulation.m` | Cascaded PID (baseline, no disturbance preview) |
+| `launchpads/dswp_ff_simulation.m` | Cascaded PID + feedforward disturbance compensation | 
+| `launchpads/dswp_mpc_simulation.m` | (Non)linear MPC with disturbance preview over the prediction horizon | 
 
 For the feedforward and MPC launchpads, wave elevation is measured at a location upstream of the vehicle and a Deterministic Sea Wave Predictor (DSWP) forecasts the wave field at the vehicle, from which the incoming disturbances are estimated. The wave disturbance model was validated experimentally in [1] and [2].
 
