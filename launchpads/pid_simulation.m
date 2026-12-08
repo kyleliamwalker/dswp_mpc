@@ -1,7 +1,6 @@
-
 % Author: Dr. Kyle L. Walker
 % Description: Launchpad for dynamically simulating a PID controlled ROV in
-% 3DOF (surge, heave, pitch) under the influence of wave disturbances. #
+% 3DOF (surge, heave, pitch) under the influence of wave disturbances.
 % Desired set-point is altered by modifying ref_pose. An Extended Kalman
 % Filter is employed for estimating the vehicle state. A GIF is produced at 
 % the end of the simulation to visualise the vehicle motion.
@@ -10,6 +9,20 @@
 clear variables
 %close all
 clc
+
+% add project folders to the MATLAB path
+root = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(root, 'control_funcs'), fullfile(root, 'misc'), ...
+    fullfile(root, 'wave_funcs'), fullfile(root, 'windows_casadi'));
+
+% ask whether to produce the GIF animation (slow) or only the plots; when
+% run with matlab -batch there is no user to ask, so default to plots only
+if batchStartupOptionUsed
+    make_gif = false;
+else
+    make_gif = strcmpi(strtrim(input( ...
+        'Output GIF animation as well as plots? (y/n) [n]: ', 's')), 'y');
+end
 
 % set time parameters 
 dt = 0.1;
@@ -21,6 +34,7 @@ ref_pose = [ 50; -5; 0 ];
 
 %% load wave parameters and vehicle specification
 waves = load_waves( t, robot_pose(1), 1 );
+% alternative 2nd order wave model:
 % waves = load_2nd_order_waves( t, robot_pose(1) );
 
 brov2 = load_robot( robot_pose, ref_pose, t );
@@ -31,8 +45,9 @@ for k = 1:length(t)
     % calculate particle motions at each timestep
     [ waves ] = evaluate_particles( t(k), brov2.state(1), ...
         brov2.state(2), waves );
-%     [ waves ] = evaluate_2nd_order_particles( t(k), brov2.state(1), ...
-%             brov2.state(2), waves );
+    % alternative 2nd order wave model:
+    % [ waves ] = evaluate_2nd_order_particles( t(k), brov2.state(1), ...
+    %     brov2.state(2), waves );
     waves.plot.vx(k) = waves.vx;    waves.plot.ax(k) = waves.ax;
     waves.plot.vz(k) = waves.vz;    waves.plot.az(k) = waves.az;
 
@@ -63,58 +78,60 @@ for k = 1:length(t)
     brov2.plot.state(k,:) = brov2.state';
     [ brov2 ] = calc_errors_ekf( brov2, brov2.p_error, brov2.ekf.p_error, k );
     
-    fprintf('timstep: %i \n', k);
+    fprintf('timestep: %i \n', k);
 
 end
 
 %% produce gif to animate the rov behaviour under waves
 
-figure('Position', [25 200 600 600]);
-filename = 'test.gif';
+if make_gif
 
-x = 48:0.1:52;
+    fig = figure('Position', [25 200 600 600]);
+    filename = 'test.gif';
 
-for j = 1:length(brov2.plot.state(:,1))
+    x = 48:0.1:52;
 
-    eta = zeros(numel(x),1);
+    for j = 1:length(brov2.plot.state(:,1))
 
-    for jj = 1:numel(eta)
-        for ii = 1:numel(waves.A)
-            eta(jj) = eta(jj) + waves.A(ii) * cos( waves.k(ii)*x(jj) - ...
-                waves.w(ii)*t(j) + waves.E(ii) );
+        eta = zeros(numel(x),1);
+
+        for jj = 1:numel(eta)
+            for ii = 1:numel(waves.A)
+                eta(jj) = eta(jj) + waves.A(ii) * cos( waves.k(ii)*x(jj) - ...
+                    waves.w(ii)*t(j) + waves.E(ii) );
+            end
         end
-    end
 
-    area(x, eta, -15, 'facecolor', [0.3010 0.7450 0.9330]);
-    ylim([-10 3]);
-    xlim([min(x) max(x)]);
-    hold on
+        area(x, eta, -15, 'facecolor', [0.3010 0.7450 0.9330]);
+        ylim([-10 3]);
+        xlim([min(x) max(x)]);
+        hold on
 
-    h = rectangle('Position', [brov2.plot.state(j,1)-brov2.length/2 brov2.plot.state(j,2)-brov2.height*2 ...
-            brov2.length brov2.height*4], 'Curvature', 0.25);
-    h.FaceColor = 'r';
-% %     g = hgtransform('Matrix', makehgtform('yrotate', brov2.plot.state(j,3)));
-% %     h.Parent = g;
+        h = rectangle('Position', [brov2.plot.state(j,1)-brov2.length/2 brov2.plot.state(j,2)-brov2.height*2 ...
+                brov2.length brov2.height*4], 'Curvature', 0.25);
+        h.FaceColor = 'r';
 
-    scatter(brov2.plot.state(j,1), brov2.plot.state(j,2), 50, 'ok', 'filled')
-    plot(ref_pose(1), ref_pose(2), 'x', 'Linewidth', 2);
-    yline(0, 'r', 'linestyle', '--', 'linewidth', 1.5);
-    hold off
+        scatter(brov2.plot.state(j,1), brov2.plot.state(j,2), 50, 'ok', 'filled')
+        plot(ref_pose(1), ref_pose(2), 'x', 'Linewidth', 2);
+        yline(0, 'r', 'linestyle', '--', 'linewidth', 1.5);
+        hold off
 
-    xlabel('x (m)', 'Interpreter', 'latex');
-    ylabel('z (m)', 'Interpreter', 'latex');
-    legend('Wave', 'ROV', 'Target', 'Still Water Line', 'Interpreter', 'latex');
-    title("t = " + t(j) + "s", 'Interpreter', 'latex');
+        xlabel('x (m)', 'Interpreter', 'latex');
+        ylabel('z (m)', 'Interpreter', 'latex');
+        legend('Wave', 'ROV', 'Target', 'Still Water Line', 'Interpreter', 'latex');
+        title("t = " + t(j) + "s", 'Interpreter', 'latex');
 
-    drawnow
+        drawnow
 
-    frame = getframe(1);
-    im = frame2im(frame);
-    [imind,cm] = rgb2ind(im,256);
-    if j == 1
-        imwrite(imind,cm,filename,'gif', 'Loopcount',inf);
-    else
-        imwrite(imind,cm,filename,'gif','WriteMode','append');
+        frame = getframe(fig);
+        im = frame2im(frame);
+        [imind,cm] = rgb2ind(im,256);
+        if j == 1
+            imwrite(imind,cm,filename,'gif', 'Loopcount',inf);
+        else
+            imwrite(imind,cm,filename,'gif','WriteMode','append');
+        end
+
     end
 
 end

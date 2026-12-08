@@ -1,41 +1,49 @@
+% Author: Dr. Kyle L. Walker
+% Description: Sets up a linearised Model Predictive Controller using
+% CasADi. The prediction model uses linear damping and a small angle
+% restoring moment, and is driven by the predicted wave particle
+% velocities and accelerations. Returns a CasADi function mapping the
+% parameter matrix (state, disturbances, linearisation point and
+% reference) to the optimal control sequence over the horizon robot.N.
+
 function [ cas_func ] = setup_lp( robot, dt )
 
 import casadi.*
 
 %% initialise symbolically
 
+% linearisation point [ theta; u; w; q ] (passed in, currently unused by
+% the model below)
 pq0 = MX.sym('pq0'); vx0 = MX.sym('vx0'); vz0 = MX.sym('vz0'); vq0 = MX.sym('vq0');
+
+% state, x = [ u; w; q; x; z; theta ]
 px = MX.sym('px');  pz = MX.sym('pz');  pq = MX.sym('pq');
 vx = MX.sym('vx');  vz = MX.sym('vz');  vq = MX.sym('vq');
 x = [vx; vz; vq; px; pz; pq];
 
+% normalised control inputs
 ux = MX.sym('ux');  uz = MX.sym('uz');  uq = MX.sym('uq');
 u = [ux; uz; uq];
 
+% particle velocities/accelerations and linearisation point
 vp_x = MX.sym('vp_x');  vp_z = MX.sym('vp_z');  vp_q = MX.sym('vp_q');
 ap_x = MX.sym('ap_x');  ap_z = MX.sym('ap_z');  ap_q = MX.sym('ap_q');
 d = [vp_x; vp_z; vp_q; ap_x; ap_z; ap_q; pq0; vx0; vz0; vq0];
 
-% http://ijariie.com/AdminUploadPdf/ROV_MODELS__HYDRODYNAMICS_AND_ASSOCIATED_SENSORS_ijariie9466.pdfn
+% model references:
+% http://ijariie.com/AdminUploadPdf/ROV_MODELS__HYDRODYNAMICS_AND_ASSOCIATED_SENSORS_ijariie9466.pdf
 % https://discovery.ucl.ac.uk/id/eprint/10054515/1/ROVcontrol%20oe%202018.pdf
 M = robot.M_RB;
 M_A = robot.M_A;
 D_l = robot.D_v_lin;
 D_q = robot.D_v_quad;
 B = robot.tau_max;
- 
-% seems to work for the surge and heave but makes the pitch blow up at 2 or
-% 3 points? for the rest of the simulation it works fine.
-% lin_Dq = D_q*(d(8:10)-d(1:3)).*abs(d(8:10)-d(1:3)) + ...
-%     2*D_q*(d(8:10)-d(1:3)) .* ( (x(1:3)-d(1:3)) - (d(8:10)-d(1:3)) );
 
-% does x here need to be deltax to hold?
-% lin_q = sin(d(7)) + cos(d(7))*(x(6)-d(7));  
-% G = [ 0; 0; (robot.r_g(2)*robot.W-robot.r_b(2)*robot.B) * lin_q ];   
-G = [ 0; 0; (robot.r_g(2)*robot.W-robot.r_b(2)*robot.B) * x(6) ]; 
+% small angle restoring moment
+G = [ 0; 0; (robot.r_g(2)*robot.W-robot.r_b(2)*robot.B) * x(6) ];
 
-% is this right?
-ode = [ -(M+M_A)^-1 * ( M_A*d(4:6) + ... 
+% linearised dynamics (Coriolis and quadratic damping neglected)
+ode = [ -(M+M_A)^-1 * ( M_A*d(4:6) + ...
         (D_l)*(x(1:3)-d(1:3)) ...
         + G - (1-exp(-dt/robot.t_m)) * B.*u );
         x(1:3)];
@@ -44,11 +52,8 @@ f = Function('f', {x,u,d}, {ode});
 
 %% integrator options
 
-% T = 10;         % Time Horizon
-% N = 100;        % Number of control intervals
-
 intg_options = struct;
-intg_options.tf = dt;      % integrate over
+intg_options.tf = dt;      % integrate over one timestep
 intg_options.simplify = true;
 intg_options.number_of_finite_elements = 4;
 
@@ -62,10 +67,9 @@ intg = integrator('intg', 'rk', dae, intg_options);
 res = intg('x0', x, 'p', [u;d]);
 x_next = res.xf;
 
+% discrete one-step state transition
 F = Function('F',{x,u,d},{x_next},{'x','u','d'},{'x_next'});
 
-% sim = F.mapaccum(N);
-        
 %% opti stack setup
 
 opti = casadi.Opti();
@@ -74,43 +78,28 @@ Nc = robot.N;
 
 x = opti.variable(6,Nc+1);
 u = opti.variable(3,Nc);
-p = opti.parameter(22,Nc+1);    % state (6), dist (6), ref_state (6)
+% state (6), dist (6), linearisation point (4), ref_state (6)
+p = opti.parameter(22,Nc+1);
 
+% weights on state error, control effort and control rate
 Q = 250;
 R = 1;
 P = 1;
-
-% add intermediate control penalty
-% opti.minimize(Q*sumsqr(x(4:5,:)-p(16:17,:)) + 2*Q*sumsqr(x(6,:)-p(18,:)) ...
-%     + R*sumsqr(u) + ...
-%     P*sumsqr(diff(u(1,:)))+P*sumsqr(diff(u(2,:)))+P*sumsqr(diff(u(3,:))) );
 
 opti.minimize(Q*sumsqr(x(1:6,:)-p(17:end,:)) + ...
     R*sumsqr(u) + ...
     P*sumsqr(diff(u(1,:)))+P*sumsqr(diff(u(2,:)))+P*sumsqr(diff(u(3,:))) );
 
-% opti.minimize(Q*sumsqr(x(:,end-1)-p(13:end,:)) + ...
-%     + R*sumsqr(u) + ...
-%     P*sumsqr(diff(u(1,:)))+P*sumsqr(diff(u(2,:)))+P*sumsqr(diff(u(3,:))) ...
-%     + Q*sumsqr(x(:,end-1)-p(13:end,:)) );
-
-
+% dynamics constraints along the horizon
 for k = 1:Nc
     opti.subject_to(x(:,k+1) == F(x(:,k),u(:,k),p(7:16,k)));
-    
-    % including intermediate cost
-%     opti.subject_to(u(:,k+1) == (1-exp(-dt/robot.t_m)) * u(:,k));
-    
 end
 
+% input bounds and initial state
 opti.subject_to(-1<=u<=1);
 opti.subject_to(x(:,1)==p(1:6,1));
 
-opti.solver('sqpmethod', struct('qpsol','osqp'));
-
-% opti.set_value(p,[0;0;1;1;3;3;]);
-% sol = opti.solve();
-
+% sqp solver with qrqp, all printing suppressed
 opts = struct;
 opts.qpsol = 'qrqp';
 opts.print_header = false;
@@ -126,4 +115,3 @@ opti.solver('sqpmethod',opts);
 cas_func = opti.to_function('cas_func',{p},{u},{'p'},{'u_opt'});
 
 end
-

@@ -17,20 +17,22 @@ g = 9.81;
 vx = zeros(1,numel(t)); vz = zeros(1,numel(t));
 ax = zeros(1,numel(t)); az = zeros(1,numel(t));
 
-for i = 1:numel(T)   
+% superimpose contribution of each wave component
+for i = 1:numel(T)
+    % wave celerity depending on depth category
     if d / L(i) > 0.5
-        %deep
+        % deep
         c = sqrt(g*L(i)/(2*pi));
-    
     elseif d / L(i) < 0.05
-        %shallow
+        % shallow
         c = sqrt(g*d);
-    else 
-        %intermediate
+    else
+        % intermediate
         c = sqrt( (g/k(i)) * tanh(2*pi*d/L(i)) );
     end
-    
-    % double check against 1st order, something not right
+
+    % 1st order term + 2nd order term
+    % NOTE: double check against 1st order, something not right
     vx = vx - g*H(i)/(2*c) * cosh(k(i)*(z+d))/cosh(k(i)*d) * cos(k(i)*x - w(i)*t + E(i)) + ...
         3/16 * c * k(i)^2 * H(i)^2 * cosh(2*k(i)*(z+d))/sinh(k(i)*d)^4 * cos(2*(k(i)*x - w(i)*t + E(i)));
     vz = vz + g*H(i)/(2*c) * sinh(k(i)*(z+d))/cosh(k(i)*d) * sin(k(i)*x - w(i)*t + E(i)) + ...
@@ -42,7 +44,6 @@ for i = 1:numel(T)
 
 end
 
-%vx = vx -0.01;
 spectra.vx = vx; spectra.vz = vz;
 spectra.ax = ax; spectra.az = az;
 

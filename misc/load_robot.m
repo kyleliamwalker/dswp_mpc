@@ -106,10 +106,10 @@ robot.T_config = [ cos(fA) cos(fA) cos(aA) cos(aA) 0 0 0 0; ...
 
 %% EKF Initialisation
 
-robot.ekf.noise = 0.1;                % measurement noise
-robot.ekf.Qd = blkdiag(5,5);                   % process noise variance?
-robot.ekf.Rd = blkdiag(5,5);                  % measurment noise variance?
-robot.ekf.h  = 0.1; 	  % sampling time
+robot.ekf.noise = 0.1;          % measurement noise
+robot.ekf.Qd = blkdiag(5,5);    % process noise covariance
+robot.ekf.Rd = blkdiag(5,5);    % measurement noise covariance
+robot.ekf.h  = 0.1;             % sampling time
 
 % Initialise Kalman Filter
 robot.ekf.x_prd = [ robot.state(1:2); robot.state(4:5) ];

@@ -1,13 +1,19 @@
+% Author: Dr. Kyle L. Walker
+% Description: Loads waves based on a second-order linear wave theory model
+% accounting for drift as well, with data being sourced from the online
+% repository of Cefas. Accounts for the dispersion relation. Used for the
+% PID launchpad, where no wave prediction is required.
 
 function [ spectra ] = load_2nd_order_waves( t, x )
 
-spectra.d = 54;    
-spectra.theta = 0;
-spectra.rho = 1025;
-df = 0.005;
-g = 9.81;
+spectra.d = 54;         % seabed depth
+spectra.theta = 0;      % as planar waves, directionality is zero
+spectra.rho = 1025;     % sea water density
+df = 0.005;             % freq. bin width
+g = 9.81;               % gravitational constant
 
-%%%%% Tp = 7.1, Hs = 2.78   
+% JONSWAP sea states, uncomment the one to be simulated
+%%%%% Tp = 7.1, Hs = 2.78
 spectra.f = [ 0.04, 0.06, 0.078, 0.09, 0.1, 0.11, 0.119, 0.125, 0.13, ...
     0.135, 0.14, 0.145, 0.15, 0.155, 0.161, 0.17, 0.18, 0.19, 0.203, ...
     0.22, 0.24, 0.26, 0.28, 0.3, 0.335, 0.4, 0.48 ];
@@ -43,6 +49,7 @@ spectra.S = [0.0714, 0.199, 0.126, 1.2805, 1.2534, 1.8393, 3.3939, ...
 %     5.0053, 2.81, 1.5941, 1.8596, 0.9285, 0.8465, 0.5248, 0.4293, 0.3484, ...
 %     0.3302, 0.0599, 0.0443 ];
 
+% component amplitudes from spectral density, with random (seeded) phases
 spectra.A = sqrt(2.*df.*spectra.S);
 spectra.H = 2*spectra.A;
 rng(3)
@@ -52,6 +59,8 @@ d = spectra.d;  A = spectra.A;  T = spectra.T;  E = spectra.E; H = spectra.H;
 [ spectra.w, spectra.L, spectra.k ] = dispersion( d, T, g );
 w = spectra.w; k = spectra.k;
 
+% calculate temporal wave height over the simulation at the vehicle
+% location (pred is not used here and left as zeros)
 spectra.eta = zeros(1, numel(t));
 spectra.pred = zeros(1, numel(t));
 
@@ -60,6 +69,7 @@ for i = 1:numel(T)
         0.5*k(i)*A(i)^2 * cos( 2 * (k(i)*x - w(i)*t + E(i)) );
 end
 
+% if missing parameters in the definition above throw an error
 if numel(spectra.T) == numel(spectra.H) && numel(spectra.T) == numel(spectra.E)
     return
 else
