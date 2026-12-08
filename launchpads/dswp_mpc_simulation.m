@@ -34,6 +34,12 @@ t = dt:dt:500;
 dx = 50;
 t_measure = 300;
 
+% robustness testing: timing error (s) applied to the disturbance
+% prediction, e.g. 0.25 for a fixed delay. Set random_timing_error = true
+% to instead draw a random delay from [0, 1) s at each timestep.
+timing_error = 0;
+random_timing_error = false;
+
 % set initial and desired rov pose
 robot_pose = [ dx; -5; 0 ];
 ref_pose = [ dx; -5; 0 ];
@@ -55,8 +61,9 @@ else
     solver = setup_nlp( brov2, dt );
 end
 
-% initialise array to store wave height measurements
+% initialise arrays to store wave height measurements and power usage
 m_wave = zeros(1, numel(t));
+P = zeros(numel(t), 3);
 
 %% run dynamic simulation
 for k = 1:numel(t)-brov2.N
@@ -99,12 +106,24 @@ for k = 1:numel(t)-brov2.N
                 dswp_waves.E(i));
         end
 
-        % calculate estimated disturbances to vehicle (pitch embedded)
-        [ v_b_pred, a_b_pred ] = mpc_disturbances( brov2, dswp_waves, jac, t, k );
+        % calculate estimated disturbances to vehicle (pitch embedded),
+        % including any timing error for robustness testing
+        t_err = timing_error;
+        if random_timing_error
+            t_err = rand;
+        end
+        [ v_b_pred, a_b_pred ] = mpc_disturbances( brov2, dswp_waves, jac, t - t_err, k );
         waves.plot.vx_pred(k) = v_b_pred(1,1);          waves.plot.ax_pred(k) = a_b_pred(1,1);
         waves.plot.vz_pred(k) = v_b_pred(2,1);          waves.plot.az_pred(k) = a_b_pred(2,1);
         waves.plot.v_theta_pred(k) = v_b_pred(3,1);     waves.plot.a_theta_pred(k) = a_b_pred(3,1);
-        
+
+        % predicted disturbance force for the current step, same model as
+        % the actual disturbance stored in dynamics.m
+        nu = brov2.state(4:6);
+        brov2.plot.dist_pred(k,:) = ( brov2.M_A*a_b_pred(:,1) + ...
+            ( brov2.D_v_lin + brov2.D_v_quad .* abs(nu - v_b_pred(:,1)) ) ...
+            * (nu - v_b_pred(:,1)) )';
+
         % use dswp prediction to calculate optimal control and allocate
         if setting == "lin"
             mu = cas_opt_control_lin( solver, brov2, v_b_pred, a_b_pred );
@@ -115,6 +134,7 @@ for k = 1:numel(t)-brov2.N
         brov2.plot.mu(k,:) = mu(:,1); 
         [ tau ] = mpc_mu_alloc( brov2, mu(:,1), dt );
         brov2.plot.tau(k,:) = tau(:,1);
+        P(k,:) = thruster_power( tau );
 
         % get actual wave particles for simulation and plot
         [ waves ] = evaluate_particles( t, brov2.state(1), ...
@@ -133,9 +153,10 @@ for k = 1:numel(t)-brov2.N
    
         % estimate state
         brov2 = state_estimator( brov2, tau(1:2), v_b(1:2), a_b(1:2), dt, k );
-        % simulate rov dynamics
+        % simulate rov dynamics, storing the actual disturbance force
         brov2 = dynamics( brov2, v_b, a_b, tau, jac, dt );
-        
+        brov2.plot.dist(k,:) = brov2.dist';
+
     end
     
     % plot everything and calculate errors
@@ -199,9 +220,25 @@ if make_gif
 
 end
 
+%% performance metrics over the controlled period
+
+ctrl = t(1:size(brov2.plot.state,1)) > t_measure;
+metrics = performance_metrics( brov2.plot.state(ctrl,:), brov2.ref_state, P(ctrl,:) );
+
 %% plot simulation outputs
 
 start_index = t_measure/dt;
+
+% predicted vs actual disturbance force
+figure;
+dof_labels = { 'surge (N)', 'heave (N)', 'pitch (Nm)' };
+for i = 1:3
+    subplot(3,1,i);
+    plot(t(ctrl), brov2.plot.dist(ctrl,i), 'k', t(ctrl), brov2.plot.dist_pred(ctrl,i), 'r--');
+    ylabel(dof_labels{i});
+end
+legend('actual', 'predicted');
+xlabel('t (s)');
 
 figure;
 subplot(4,1,1);

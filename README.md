@@ -8,13 +8,12 @@ MATLAB simulation playground for station keeping of a Remotely Operated Vehicle 
 | `launchpads/dswp_ff_simulation.m` | Cascaded PID + feedforward disturbance compensation | 
 | `launchpads/dswp_mpc_simulation.m` | (Non)linear MPC with disturbance preview over the prediction horizon | 
 
-For the feedforward and MPC launchpads, wave elevation is measured at a location upstream of the vehicle and a Deterministic Sea Wave Predictor (DSWP) forecasts the wave field at the vehicle, from which the incoming disturbances are estimated. The wave disturbance model was validated experimentally in [1] and [2].
+For the feedforward and MPC launchpads, wave elevation is measured at a location upstream of the vehicle and a Deterministic Sea Wave Predictor (DSWP) forecasts the wave field at the vehicle, from which the incoming disturbances are estimated. The wave disturbance model was validated experimentally in [4] and [5].
 
 ## Requirements
 
 - MATLAB (tested with R2026b)
-- Symbolic Math Toolbox (`vpasolve`, used to solve the dispersion relation)
-- Communications Toolbox (`awgn`, used to add measurement noise)
+- Communications Toolbox (`awgn`, used to add measurement noise in the DSWP launchpads)
 - [CasADi](https://web.casadi.org/) for the MPC launchpad. The Windows version at the time of upload is included in `windows_casadi/` to avoid version issues; on Linux/macOS install CasADi for your platform and add it to the path.
 
 ## Running
@@ -25,6 +24,8 @@ At the start of each run you are asked whether to output a GIF animation of the 
 
 Simulation progress is printed as `timestep: k`. The DSWP launchpads only begin control after `t_measure` (300 s), once enough wave measurements have been collected.
 
+At the end of each run the performance metrics are printed (and stored in `metrics`): RMSE and maximum absolute pose error relative to the reference, and the mean estimated power consumption (`misc/thruster_power.m`). For the DSWP launchpads these are evaluated over the controlled period only, and an additional figure compares the predicted and actual disturbance forces.
+
 ## Main settings
 
 Set at the top of each launchpad:
@@ -34,6 +35,7 @@ Set at the top of each launchpad:
 - `dx`, `t_measure` – distance of the wave measurement upstream of the vehicle and measurement time before prediction starts (DSWP launchpads)
 - `brov2.N` – MPC prediction horizon (MPC launchpad)
 - `setting` – `"nlin"` for the nonlinear MPC (`setup_nlp.m`) or `"lin"` for the linearised MPC (`setup_lp.m`)
+- `timing_error`, `random_timing_error` – robustness testing: a fixed timing error (s) applied to the disturbance prediction, or a random one drawn from [0, 1) s at each timestep (DSWP launchpads)
 
 Other options:
 

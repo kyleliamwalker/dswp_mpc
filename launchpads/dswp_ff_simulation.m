@@ -35,6 +35,12 @@ t = dt:dt:500;
 dx = 50;
 t_measure = 300;
 
+% robustness testing: timing error (s) applied to the disturbance
+% prediction, e.g. 0.25 for a fixed delay. Set random_timing_error = true
+% to instead draw a random delay from [0, 1) s at each timestep.
+timing_error = 0;
+random_timing_error = false;
+
 % set initial and desired rov pose
 robot_pose = [ dx; -5; 0 ];
 ref_pose = [ dx; -5; 0 ];
@@ -45,8 +51,9 @@ waves = dswp_load_waves( t, robot_pose(1), dx );
 % waves = dswp_load_2nd_order_waves( t, robot_pose(1), dx );
 
 brov2 = load_robot( robot_pose, ref_pose, t );
-% initialise array to store wave height measurements
+% initialise arrays to store wave height measurements and power usage
 m_wave = zeros(1, numel(t));
+P = zeros(numel(t), 3);
 
 %% run dynamic simulation
 for k = 1:numel(t)
@@ -83,14 +90,24 @@ for k = 1:numel(t)
                 dswp_waves.E(i));
         end
 
-        % use particles from dswp to get disturbances
-        dist = ff_disturbances( brov2, dswp_waves, jac, t, k-1 );
+        % use particles from dswp to get disturbances, including any
+        % timing error for robustness testing
+        t_err = timing_error;
+        if random_timing_error
+            t_err = rand;
+        end
+        dist = ff_disturbances( brov2, dswp_waves, jac, t - t_err, k-1 );
+        % NOTE: feedforward estimate uses particle motion only (see
+        % ff_disturbances.m), so differs in definition from the actual
+        % disturbance stored by dynamics.m
+        brov2.plot.dist_pred(k,:) = dist';
 
         % use dswp prediction to calculate ff control and allocate
         [ tau, mu ] = ff_control( brov2, jac, brov2.ekf.p_error, ...
             brov2.ekf.i_error, brov2.ekf.d_error, dist, dt );
         brov2.plot.mu(k,:) = mu(:,1);
         brov2.plot.tau(k,:) = tau(:,1);
+        P(k,:) = thruster_power( tau );
         
         % get actual wave particles for simulation
         [ waves ] = evaluate_particles( t, brov2.state(1), ...
@@ -109,9 +126,10 @@ for k = 1:numel(t)
         
         % estimate state
         brov2 = state_estimator( brov2, tau(1:2), v_b(1:2), a_b(1:2), dt, k );
-        % simulate rov dynamics
+        % simulate rov dynamics, storing the actual disturbance force
         brov2 = dynamics( brov2, v_b, a_b, tau, jac, dt );
-        
+        brov2.plot.dist(k,:) = brov2.dist';
+
     end
     
     % plot everything and calculate errors
@@ -175,7 +193,23 @@ if make_gif
 
 end
 
+%% performance metrics over the controlled period
+
+ctrl = t(1:size(brov2.plot.state,1)) > t_measure;
+metrics = performance_metrics( brov2.plot.state(ctrl,:), brov2.ref_state, P(ctrl,:) );
+
 %% plot simulation outputs
+
+% feedforward disturbance estimate vs actual disturbance force
+figure;
+dof_labels = { 'surge (N)', 'heave (N)', 'pitch (Nm)' };
+for i = 1:3
+    subplot(3,1,i);
+    plot(t(ctrl), brov2.plot.dist(ctrl,i), 'k', t(ctrl), brov2.plot.dist_pred(ctrl,i), 'r--');
+    ylabel(dof_labels{i});
+end
+legend('actual', 'feedforward estimate');
+xlabel('t (s)');
 
 figure;
 subplot(4,1,1);

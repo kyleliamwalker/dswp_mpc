@@ -39,6 +39,9 @@ waves = load_waves( t, robot_pose(1), 1 );
 
 brov2 = load_robot( robot_pose, ref_pose, t );
 
+% initialise array to store power usage
+P = zeros(numel(t), 3);
+
 %% run dynamic simulation
 for k = 1:length(t)
 
@@ -69,6 +72,7 @@ for k = 1:length(t)
         brov2.ekf.p_error, brov2.ekf.i_error, brov2.ekf.d_error, dt );
         
     brov2.plot.mu(k,:) = mu(:,1);
+    P(k,:) = thruster_power( tau );
 
     % estimate state with an extended kalman filter
     brov2 = state_estimator( brov2, tau(1:2), v_b(1:2), a_b(1:2), dt, k );
@@ -135,6 +139,10 @@ if make_gif
     end
 
 end
+
+%% performance metrics over the whole simulation
+
+metrics = performance_metrics( brov2.plot.state, brov2.ref_state, P );
 
 %% plot simulation outputs
 

@@ -29,7 +29,10 @@ rng(3)
 spectra.E = 2*pi*rand(1,length(spectra.f));
 
 d = spectra.d;  A = spectra.A;  T = spectra.T;  E = spectra.E; H = spectra.H;
-[ spectra.w, spectra.L, spectra.k ] = dispersion( d, T, g );
+% solve the dispersion relation for each component (Newton-Raphson)
+for i = 1:numel(T)
+    [ spectra.L(i), spectra.k(i), spectra.w(i) ] = disper( d, T(i) );
+end
 w = spectra.w; k = spectra.k;
 
 % calculate temporal wave height over the simulation at both the
